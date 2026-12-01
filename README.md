@@ -8,7 +8,7 @@
   <img src="docs/demo.gif" alt="Topic Thread AI 라이브 데모 — 로그인·회원가입 탭 전환과 이메일 로그인" width="800">
 </p>
 
-<p align="center"><sub>배포된 화면(<a href="https://topic-thread-frontend.onrender.com/">topic-thread-frontend.onrender.com</a>) — 로그인 게이트에서 회원가입/로그인 탭을 오가고 입력 필드에 값을 넣는 동작. 대시보드(검색·요약·Decision Trail)는 로그인 후에 볼 수 있습니다. Render 무료 플랜이라 첫 접속 시 콜드스타트로 10~30초 기다릴 수 있습니다.</sub></p>
+<p align="center"><sub>배포된 화면(<a href="https://topic-thread-frontend.onrender.com/">topic-thread-frontend.onrender.com</a>) — 로그인 게이트에서 회원가입/로그인 탭을 오가고 입력 필드에 값을 넣는 동작 — 약 28초. 대시보드(검색·요약·Decision Trail)는 로그인 후에 볼 수 있습니다. Render 무료 플랜이라 첫 접속 시 콜드스타트로 10~30초 기다릴 수 있습니다.</sub></p>
 
 기획 배경과 시장조사는 [PLANNING.md](PLANNING.md), 기능 요구사항·완료 기준은 [PRD.md](PRD.md)를 참고하세요.
 
