@@ -45,6 +45,7 @@ from googleapiclient.http import MediaIoBaseDownload
 from openpyxl import load_workbook
 from pptx import Presentation
 from pypdf import PdfReader
+from connectors.document_archive import DocumentArchiveError, validate_document_archive
 
 load_dotenv()
 
@@ -236,7 +237,7 @@ def _extract_pdf_text(drive_service, file_id: str) -> str:
 
 
 def _extract_docx_text(drive_service, file_id: str) -> str:
-    doc = DocxDocument(_download_binary(drive_service, file_id))
+    doc = DocxDocument(validate_document_archive(_download_binary(drive_service, file_id)))
     lines = [p.text for p in doc.paragraphs if p.text.strip()]
     for table in doc.tables:
         for row in table.rows:
@@ -247,7 +248,7 @@ def _extract_docx_text(drive_service, file_id: str) -> str:
 
 
 def _extract_xlsx_text(drive_service, file_id: str) -> str:
-    workbook = load_workbook(_download_binary(drive_service, file_id), data_only=True, read_only=True)
+    workbook = load_workbook(validate_document_archive(_download_binary(drive_service, file_id)), data_only=True, read_only=True)
     sections = []
     for sheet in workbook.worksheets:
         rows_text = [
@@ -261,7 +262,7 @@ def _extract_xlsx_text(drive_service, file_id: str) -> str:
 
 
 def _extract_pptx_text(drive_service, file_id: str) -> str:
-    presentation = Presentation(_download_binary(drive_service, file_id))
+    presentation = Presentation(validate_document_archive(_download_binary(drive_service, file_id)))
     sections = []
     for i, slide in enumerate(presentation.slides, start=1):
         texts = [
@@ -278,7 +279,7 @@ def _extract_hwpx_text(drive_service, file_id: str) -> str:
     """HWPX(2014년 이후 한글의 zip+XML 기반 포맷)는 Contents/section*.xml 안에 문단이
     <hp:p>/<hp:t> 같은 태그로 들어있다. 네임스페이스 접두사와 무관하게 로컬 태그명이
     't'인 요소의 텍스트만 순서대로 이어붙인다."""
-    buf = _download_binary(drive_service, file_id)
+    buf = validate_document_archive(_download_binary(drive_service, file_id))
     lines = []
     with zipfile.ZipFile(buf) as z:
         section_names = sorted(
@@ -305,14 +306,17 @@ def _extract_content(drive_service, sheets_service, f: dict) -> Optional[str]:
         return _export_sheet_text(sheets_service, f["id"])
     if mime == MIME_PDF:
         return _extract_pdf_text(drive_service, f["id"])
-    if name.endswith(".docx"):
-        return _extract_docx_text(drive_service, f["id"])
-    if name.endswith(".xlsx"):
-        return _extract_xlsx_text(drive_service, f["id"])
-    if name.endswith(".pptx"):
-        return _extract_pptx_text(drive_service, f["id"])
-    if name.endswith(".hwpx"):
-        return _extract_hwpx_text(drive_service, f["id"])
+    try:
+        if name.endswith(".docx"):
+            return _extract_docx_text(drive_service, f["id"])
+        if name.endswith(".xlsx"):
+            return _extract_xlsx_text(drive_service, f["id"])
+        if name.endswith(".pptx"):
+            return _extract_pptx_text(drive_service, f["id"])
+        if name.endswith(".hwpx"):
+            return _extract_hwpx_text(drive_service, f["id"])
+    except DocumentArchiveError:
+        return None  # Keep filename indexing without parsing the rejected archive.
     if name.endswith(".hwp"):
         # 레거시 바이너리 .hwp는 신뢰할 만한 순수 파이썬 파서가 없어 건너뛴다
         # (모듈 docstring의 "미지원" 항목 참고).
