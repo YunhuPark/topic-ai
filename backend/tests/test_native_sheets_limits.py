@@ -36,6 +36,38 @@ def slow_http_task(credentials,file_id,mode,directory):
     valid_task(credentials,file_id,mode,directory)
 
 
+def real_task_with_synthetic_fetch(credentials,file_id,mode,directory):
+    import os
+    from connectors import document_download as d
+    def fetch(*args):
+        assert 'SYNTHETIC_UNRELATED_SECRET' not in os.environ
+        if sys.platform.startswith('linux'):
+            import resource
+            assert resource.getrlimit(resource.RLIMIT_CPU)==(10,10)
+            assert resource.getrlimit(resource.RLIMIT_AS)==(384*1024*1024,)*2
+        if file_id=='budget':raise d.DocumentDownloadError('synthetic')
+        if file_id=='transport':raise d.DocumentTransportError('synthetic')
+        return io.BytesIO(b'synthetic fixture')
+    d._fetch_google=fetch
+    d._network_task(credentials,file_id,mode,directory)
+
+
+@pytest.mark.parametrize('result',['ok','budget','transport'])
+def test_real_worker_protocol_cleanup_and_environment(monkeypatch,result):
+    from connectors import document_download as d
+    created=[];factory=d.tempfile.TemporaryDirectory
+    def temporary(*args,**kwargs):
+        value=factory(*args,**kwargs);created.append(Path(value.name));return value
+    monkeypatch.setattr(d.tempfile,'TemporaryDirectory',temporary)
+    monkeypatch.setattr(d,'_network_task',real_task_with_synthetic_fetch)
+    monkeypatch.setenv('SYNTHETIC_UNRELATED_SECRET','fixture-not-a-real-secret')
+    if result=='ok':assert d._run_download(None,result,'media').getvalue()==b'synthetic fixture'
+    else:
+        exception=d.DocumentDownloadError if result=='budget' else d.DocumentTransportError
+        with pytest.raises(exception):d._run_download(None,result,'media')
+    assert created and all(not p.exists() for p in created)
+
+
 def test_real_progressing_http_stream_cannot_extend_deadline(monkeypatch):
     import http.server
     import threading
@@ -44,19 +76,19 @@ def test_real_progressing_http_stream_cannot_extend_deadline(monkeypatch):
     class Handler(http.server.BaseHTTPRequestHandler):
         def log_message(self,*a):pass
         def do_GET(self):
-            requested.set();self.send_response(200);self.send_header('Content-Length','100');self.end_headers()
-            for _ in range(100):
+            requested.set();self.send_response(200);self.send_header('Content-Length','1000');self.end_headers()
+            for _ in range(1000):
                 try:self.wfile.write(b'x');self.wfile.flush()
                 except (OSError,ConnectionError):break
                 if stop.wait(.05):break
     server=http.server.ThreadingHTTPServer(('127.0.0.1',0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     monkeypatch.setattr(d,'_network_task',slow_http_task)
-    monkeypatch.setattr(d,'DOWNLOAD_WALL_SECONDS',1)
+    monkeypatch.setattr(d,'DOWNLOAD_WALL_SECONDS',5)
     start=time.monotonic()
     try:
         with pytest.raises(d.DocumentTransportError):d._run_download(None,f'http://127.0.0.1:{server.server_port}/fixture','media')
-        assert requested.is_set() and time.monotonic()-start<4
+        assert requested.is_set() and time.monotonic()-start<8
     finally:
         stop.set();server.shutdown();server.server_close();thread.join(2)
 
