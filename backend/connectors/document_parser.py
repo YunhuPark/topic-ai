@@ -52,7 +52,9 @@ def extract_document(kind, data):
                 return output.decode('utf-8')
     except DocumentResourceError:
         raise
-    except (OSError, UnicodeError):
+    except OSError:
+        raise DocumentParserBusyError('Document parser unavailable.') from None
+    except UnicodeError:
         raise DocumentResourceError('Document parsing failed.') from None
     finally:
         _SLOT.release()

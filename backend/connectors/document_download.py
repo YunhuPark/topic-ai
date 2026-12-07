@@ -9,6 +9,10 @@ class DocumentDownloadError(ValueError):
     pass
 
 
+class DocumentTransportError(RuntimeError):
+    """Retry next sync; preserve any previously indexed body."""
+
+
 def read_bounded_response(response, *, max_bytes=MAX_DOWNLOAD_BYTES):
     length = response.headers.get('Content-Length')
     if length is not None:
@@ -32,7 +36,7 @@ def download_drive_file(service, file_id, *, export=False):
     from googleapiclient._auth import get_credentials_from_http
     credentials = get_credentials_from_http(service._http)
     if credentials is None:
-        raise DocumentDownloadError('Document transport credentials unavailable.')
+        raise DocumentTransportError('Document transport credentials unavailable.')
     url = 'https://www.googleapis.com/drive/v3/files/' + quote(file_id, safe='')
     url += '/export' if export else ''
     params = {'mimeType': 'text/plain'} if export else {'alt': 'media'}
@@ -41,9 +45,9 @@ def download_drive_file(service, file_id, *, export=False):
             with session.get(url, params=params, headers={'Accept-Encoding': 'identity'},
                              stream=True, allow_redirects=False, timeout=(5, 15)) as response:
                 if response.status_code != 200:
-                    raise DocumentDownloadError('Document download failed.')
+                    raise DocumentTransportError('Document download failed.')
                 return read_bounded_response(response)
     except DocumentDownloadError:
         raise
     except Exception:
-        raise DocumentDownloadError('Document download failed.') from None
+        raise DocumentTransportError('Document download failed.') from None

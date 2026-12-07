@@ -95,7 +95,7 @@ def test_drive_stream_transport_keeps_auth_and_refuses_redirect(monkeypatch):
     pytest.importorskip('googleapiclient')
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import AuthorizedSession
-    from connectors.document_download import download_drive_file
+    from connectors.document_download import DocumentTransportError, download_drive_file
     import types
     credentials = Credentials(token='synthetic-unused-token')
     service = types.SimpleNamespace(_http=types.SimpleNamespace(credentials=credentials, request=lambda:None))
@@ -115,7 +115,7 @@ def test_drive_stream_transport_keeps_auth_and_refuses_redirect(monkeypatch):
     assert calls[0][1]['stream'] and calls[0][1]['allow_redirects'] is False
     assert calls[0][1]['params'] == {'alt':'media'} and closed == [True]
     Response.status_code = 302
-    with pytest.raises(ValueError): download_drive_file(service, 'fixture')
+    with pytest.raises(DocumentTransportError): download_drive_file(service, 'fixture')
     assert len(calls) == 2 and len(closed) == 2
 
 
@@ -142,6 +142,34 @@ def test_busy_drive_parser_does_not_cache_filename_only(monkeypatch):
     for mime,name in [(drive.MIME_PDF,'fixture.pdf'),('application/octet-stream','fixture.docx')]:
         docs,seen=drive._convert_files(None,None,[{'id':'fixture','name':name,'mimeType':mime}])
         assert docs==[] and seen=={'gdrive-fixture'}
+
+
+@pytest.mark.parametrize('failure',[429,503,'timeout','refresh'])
+def test_drive_transient_download_failure_retries_without_index_update(monkeypatch,failure):
+    pytest.importorskip('googleapiclient')
+    from google.oauth2.credentials import Credentials
+    from google.auth.transport.requests import AuthorizedSession
+    from connectors import gdrive_connector as drive
+    import types
+    service=types.SimpleNamespace(_http=types.SimpleNamespace(credentials=Credentials(token='unused'),request=lambda:None))
+    class Response:
+        headers={};status_code=failure
+        def __enter__(self):return self
+        def __exit__(self,*a):pass
+    def get(*a,**k):
+        if isinstance(failure,str):raise RuntimeError('synthetic transport failure')
+        return Response()
+    monkeypatch.setattr(AuthorizedSession,'get',get)
+    for mime,name in [(drive.MIME_PDF,'fixture.pdf'),('application/octet-stream','fixture.docx'),(drive.MIME_DOC,'fixture')]:
+        docs,seen=drive._convert_files(service,None,[{'id':'fixture','name':name,'mimeType':mime,'modifiedTime':'2026-12-07T00:00:00Z'}])
+        assert docs==[] and seen=={'gdrive-fixture'}
+
+
+def test_spawn_failure_is_retryable(monkeypatch):
+    from connectors import document_parser as parser
+    def unavailable(*a,**k):raise OSError('synthetic resource exhaustion')
+    monkeypatch.setattr(parser.subprocess,'Popen',unavailable)
+    with pytest.raises(parser.DocumentParserBusyError):parser.extract_document('pdf',b'fixture')
 
 
 @pytest.mark.skipif(not sys.platform.startswith('linux'),reason='Linux resource enforcement')

@@ -39,7 +39,7 @@ from google.oauth2.credentials import Credentials as UserCredentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from connectors.document_archive import DocumentArchiveError
-from connectors.document_download import DocumentDownloadError, download_drive_file
+from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file
 from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document
 
 load_dotenv()
@@ -313,7 +313,7 @@ def _convert_files(
 
         try:
             content = _extract_content(drive_service, sheets_service, f)
-        except DocumentParserBusyError:
+        except (DocumentParserBusyError, DocumentTransportError):
             continue  # Keep the old indexed version; retry this modified file next sync.
         except (DocumentResourceError, DocumentDownloadError):
             content = None  # Preserve filename when download/parser budgets reject input.

@@ -9,6 +9,9 @@ their body. Existing Google user/service credentials and refresh support are
 reused, with5s connect/15s read/refresh timeouts. No credentials appear in errors.
 There is no overall download wall deadline; read timeouts are inactivity limits.
 Native Sheets structured API calls and Drive listing remain separate SDK calls.
+Transport/authentication errors and worker launch failures preserve existing
+index data and retry next sync; only deterministic budget rejects become
+filename-only entries.
 
 All uploaded binary document parsing, including Slack PDF/DOCX, runs in a
 separate Python isolated interpreter, with a20s wall deadline (kill+wait on
