@@ -39,7 +39,7 @@ from google.oauth2.credentials import Credentials as UserCredentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 from connectors.document_archive import DocumentArchiveError
-from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file
+from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file, download_native_sheet
 from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document
 
 load_dotenv()
@@ -162,53 +162,8 @@ def _export_plain_text(drive_service, file_id: str) -> str:
     return text.lstrip("﻿").replace("\r\n", "\n")
 
 
-# Sheets API의 기본 할당량은 "사용자당 분당 60건 읽기 요청" — Sheets 문서 하나당 최소 2건
-# (탭 목록 조회 + 탭마다 값 조회)이 필요해서, Sheets 문서가 수십 개만 있어도 금방 넘긴다.
-# 넘기면 개별 파일 export가 그냥 실패해서 그 문서 내용이 통째로 누락되므로, 요청 사이에
-# 최소 간격을 두어 애초에 한도를 안 넘기고, 그래도 429가 나면 잠깐 쉬었다 재시도한다.
-_SHEETS_MIN_INTERVAL_SECONDS = 1.1
-_last_sheets_api_call_at = 0.0
-
-
-def _sheets_api_call(request_builder, **kwargs):
-    global _last_sheets_api_call_at
-    max_attempts = 5
-    for attempt in range(max_attempts):
-        elapsed = time.monotonic() - _last_sheets_api_call_at
-        if elapsed < _SHEETS_MIN_INTERVAL_SECONDS:
-            time.sleep(_SHEETS_MIN_INTERVAL_SECONDS - elapsed)
-        _last_sheets_api_call_at = time.monotonic()
-        try:
-            return request_builder(**kwargs).execute()
-        except HttpError as e:
-            if e.resp.status == 429 and attempt < max_attempts - 1:
-                time.sleep(min(2 ** (attempt + 1), 30))
-                continue
-            raise
-
-
 def _export_sheet_text(sheets_service, file_id: str) -> str:
-    """모든 시트(탭)를 순회하며 셀 값을 탭으로 구분한 텍스트로 뽑는다. Drive의 CSV 내보내기는
-    첫 번째 시트만 나오는 한계가 있어서, 시트가 여러 개인 문서(회의록 탭이 따로 있는 경우 등)도
-    놓치지 않도록 Sheets API로 시트별 값을 직접 읽는다."""
-    meta = _sheets_api_call(
-        sheets_service.spreadsheets().get, spreadsheetId=file_id, fields="sheets.properties.title"
-    )
-    sheet_titles = [s["properties"]["title"] for s in meta.get("sheets", [])]
-
-    sections = []
-    for title in sheet_titles:
-        # A1 표기법이라 탭 이름에 공백/특수문자가 있으면 따옴표로 감싸야 한다 (안 그러면 400이
-        # 나면서 그 스프레드시트 전체가 통째로 건너뛰어진다). 이름 안의 작은따옴표는 두 번 써서 이스케이프.
-        quoted_title = "'" + title.replace("'", "''") + "'"
-        values = _sheets_api_call(
-            sheets_service.spreadsheets().values().get, spreadsheetId=file_id, range=quoted_title
-        ).get("values", [])
-        if not values:
-            continue
-        rows_text = "\n".join("\t".join(str(cell) for cell in row) for row in values)
-        sections.append(f"[시트: {title}]\n{rows_text}")
-    return "\n\n".join(sections)
+    return download_native_sheet(sheets_service, file_id)
 
 
 def _download_binary(drive_service, file_id: str) -> io.BytesIO:

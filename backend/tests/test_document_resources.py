@@ -92,6 +92,8 @@ def test_busy_parser_fails_without_spawning(monkeypatch):
 
 
 def test_drive_stream_transport_keeps_auth_and_refuses_redirect(monkeypatch):
+    from connectors import document_download as transport
+    monkeypatch.setattr(transport,'_run_download',transport._fetch_google)
     pytest.importorskip('googleapiclient')
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import AuthorizedSession
@@ -146,6 +148,8 @@ def test_busy_drive_parser_does_not_cache_filename_only(monkeypatch):
 
 @pytest.mark.parametrize('failure',[429,503,'timeout','refresh'])
 def test_drive_transient_download_failure_retries_without_index_update(monkeypatch,failure):
+    from connectors import document_download as transport
+    monkeypatch.setattr(transport,'_run_download',transport._fetch_google)
     pytest.importorskip('googleapiclient')
     from google.oauth2.credentials import Credentials
     from google.auth.transport.requests import AuthorizedSession
