@@ -81,6 +81,23 @@ def test_zip64_locator_cannot_override_preflight_budgets(monkeypatch):
     with pytest.raises(budget.DocumentArchiveError): budget.validate_document_archive(raw)
 
 
+def test_zip64_locator_before_maximum_comment_tail_is_rejected_early(monkeypatch):
+    raw = archive([(str(i), b"") for i in range(1000)])
+    end = raw.rfind(b"PK\x05\x06")
+    _, _, _, _, count, cd_size, cd_offset, _ = struct.unpack_from("<4s4H2LH", raw, end)
+    zip64 = struct.pack("<4sQ2H2L4Q", b"PK\x06\x06", 44, 45, 45, 0, 0, count, count, cd_size, cd_offset)
+    locator = struct.pack("<4sLQL", b"PK\x06\x07", 0, end, 1)
+    eocd = struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, 0, 0, 0, 0, 65535)
+    raw = raw[:end] + zip64 + locator + eocd + b"c" * 65535
+    calls = []
+    def constructor(*args):
+        calls.append(True)
+        raise RuntimeError("ZipFile metadata construction must not run")
+    monkeypatch.setattr(budget.zipfile, "ZipFile", constructor)
+    with pytest.raises(budget.DocumentArchiveError): budget.validate_document_archive(raw)
+    assert calls == []
+
+
 def test_expansion_total_budget(monkeypatch):
     raw = archive([("one", b"1" * 6), ("two", b"2" * 6)])
     monkeypatch.setattr(budget, "MAX_EXPANDED_BYTES", 10)

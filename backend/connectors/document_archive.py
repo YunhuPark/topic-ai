@@ -30,12 +30,16 @@ def validate_document_archive(data: bytes | io.BytesIO) -> io.BytesIO:
         end = tail.rfind(b"PK\x05\x06")
         if end < 0 or len(tail) - end < 22:
             raise DocumentArchiveError("Invalid document archive.")
-        if end >= 20 and tail[end - 20:end - 16] == b"PK\x06\x07":
-            raise DocumentArchiveError("ZIP64 document metadata is not supported.")
+        absolute_end = size - len(tail) + end
+        if absolute_end >= 20:
+            # A maximum-length comment puts this locator outside our tail buffer.
+            buf.seek(absolute_end - 20)
+            if buf.read(4) == b"PK\x06\x07":
+                raise DocumentArchiveError("ZIP64 document metadata is not supported.")
         _, disk, cd_disk, disk_count, count, cd_size, cd_offset, comment = struct.unpack_from("<4s4H2LH", tail, end)
         if end + 22 + comment != len(tail) or disk or cd_disk or disk_count != count:
             raise DocumentArchiveError("Unsupported document archive layout.")
-        if count > MAX_ARCHIVE_MEMBERS or cd_size > MAX_CENTRAL_BYTES or cd_offset + cd_size > size - len(tail) + end:
+        if count > MAX_ARCHIVE_MEMBERS or cd_size > MAX_CENTRAL_BYTES or cd_offset + cd_size > absolute_end:
             raise DocumentArchiveError("Document archive metadata exceeds its budget.")
         buf.seek(0)
         with zipfile.ZipFile(buf) as archive:
