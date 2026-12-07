@@ -5,13 +5,13 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import threading
+from connectors.document_admission import DOCUMENT_WORK_SLOT
 
 MAX_INPUT_BYTES = 20_000_000
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
 WALL_SECONDS = 20
 WORKER = Path(__file__).with_name('document_worker.py')
-_SLOT = threading.BoundedSemaphore(1)
+_SLOT = DOCUMENT_WORK_SLOT
 
 
 class DocumentResourceError(ValueError):

@@ -2,7 +2,8 @@
 
 Drive media, native Docs/Slides text exports and native Sheets now run in a
 supervised multiprocessing **spawn** worker. One authenticated network worker
-is admitted per backend process. A60-second deadline covers worker startup,
+is admitted per backend process, sharing admission with the binary parser so
+the two resource-intensive child jobs cannot overlap. A60-second deadline covers worker startup,
 credential refresh, DNS/connection/headers, all body reads, Sheets retry sleeps,
 JSON parsing and text shaping for one file/workbook. Expiry terminates the
 worker, waits1s, then kills/waits1s if needed. Normal OS termination overhead is

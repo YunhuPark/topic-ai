@@ -19,8 +19,9 @@ Large otherwise legitimate packages may therefore be indexed by filename only.
 No settings, schedules, provider keys/tokens, DB schema or dependencies change.
 
 This bounds archive input/expansion, not whole-process RAM/CPU/concurrency or
-text output. Drive's upstream binary download is still buffered before this
-validator, and native Google exports/Sheets, PDF internals and other document
-parsers have separate resource risks. This is not a complete parser sandbox.
+text output. Drive upstream download now has a20MB cap/60s supervisor, native
+Sheets/export text has separate budgets, and binary parsers use resource-limited
+children (see SECURITY_NATIVE_SHEETS_DEADLINE.md and SECURITY_DOCUMENT_RESOURCES.md).
+These are not a whole-application resource ceiling or complete parser sandbox.
 Tests use synthetic archives and local document libraries; no live provider
 fetch, LLM, embedding or real user document is needed.

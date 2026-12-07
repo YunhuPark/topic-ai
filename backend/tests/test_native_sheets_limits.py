@@ -154,6 +154,18 @@ def test_sheet_failure_classification_and_network_busy_retry(monkeypatch):
     finally:d._NETWORK_SLOT.release()
 
 
+def test_network_and_parser_share_one_expensive_job_slot():
+    from connectors import document_download as d,document_parser as p
+    assert p._SLOT.acquire(blocking=False)
+    try:
+        with pytest.raises(d.DocumentTransportError):d._run_download(None,'fixture','media')
+    finally:p._SLOT.release()
+    assert d._NETWORK_SLOT.acquire(blocking=False)
+    try:
+        with pytest.raises(p.DocumentParserBusyError):p.extract_document('pdf',b'fixture')
+    finally:d._NETWORK_SLOT.release()
+
+
 @pytest.mark.skipif(not sys.platform.startswith('linux'),reason='Linux network worker resource limits')
 def test_network_worker_linux_memory_enforcement():
     import subprocess

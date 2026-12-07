@@ -7,8 +7,9 @@ actual received bytes are checked independently. The fixed Google HTTPS media
 endpoint encodes the file ID; redirects/non200 responses fail without consuming
 their body. Existing Google user/service credentials and refresh support are
 reused, with5s connect/15s read/refresh timeouts. No credentials appear in errors.
-There is no overall download wall deadline; read timeouts are inactivity limits.
-Native Sheets structured API calls and Drive listing remain separate SDK calls.
+The complete transfer now has a60s supervised deadline, including refresh and
+slow-progressing bodies. Native Sheets JSON/text is separately budgeted in the
+same worker; see SECURITY_NATIVE_SHEETS_DEADLINE.md. Drive listing stays separate.
 Transport/authentication errors and worker launch failures preserve existing
 index data and retry next sync; only deterministic budget rejects become
 filename-only entries.
@@ -36,10 +37,11 @@ This is resource containment, not an adversarial-code sandbox: no filesystem,
 network, syscall or same-user isolation is claimed. Linux virtual memory is not
 the same as an RSS limit; parent download buffers/other application workloads
 remain outside the child limit. Multiple backend worker processes each have a
-slot. Windows retains input/output validation, child separation, wall timeout
+slot. Transfer and binary parser workers now share one admission slot to prevent
+overlap within that backend process. Windows retains input/output validation, child separation, wall timeout
 and concurrency admission, but no OS memory/CPU/file-size limit is claimed.
-Native Sheets/list JSON, native export text processing and Slack plain-text
-attachments do not run in the binary parser child. Large legitimate documents
+Native Sheets/export text runs in the supervised network child; Drive list JSON
+and Slack plain-text attachments stay outside the binary parser child. Large legitimate documents
 may now be filename-only; these are deliberate compatibility tradeoffs.
 
 Tests use local synthetic files and mocked downloads/authenticated HTTP; no

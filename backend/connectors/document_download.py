@@ -4,13 +4,13 @@ import multiprocessing
 import os
 from pathlib import Path
 import tempfile
-import threading
 import time
 from urllib.parse import quote
+from connectors.document_admission import DOCUMENT_WORK_SLOT
 
 MAX_DOWNLOAD_BYTES = 20_000_000
 DOWNLOAD_WALL_SECONDS = 60
-_NETWORK_SLOT = threading.BoundedSemaphore(1)
+_NETWORK_SLOT = DOCUMENT_WORK_SLOT
 
 
 class DocumentDownloadError(ValueError):
