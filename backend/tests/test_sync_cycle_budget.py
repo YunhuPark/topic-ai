@@ -32,6 +32,13 @@ def test_partial_or_unbounded_drive_listing_rejected(case,monkeypatch):
     with pytest.raises(l.DriveListingError):l.collect_drive_files(request)
 
 
+@pytest.mark.parametrize('token',[False,0,[],{},None])
+def test_malformed_falsy_next_page_token_is_not_completion(token):
+    from connectors.drive_listing import collect_drive_files,DriveListingError
+    with pytest.raises(DriveListingError):
+        collect_drive_files(lambda *a:{'files':[{'id':'present'}],'nextPageToken':token})
+
+
 def sleeping_account(account,directory,ready,start):
     from process_tree import enter_child_tree
     enter_child_tree();ready.set();start.wait()
@@ -80,10 +87,12 @@ def test_real_cycle_deadline_stops_descendant_writes_and_recovers(monkeypatch,tm
 def test_one_deadline_covers_all_cycle_accounts(monkeypatch):
     import sync_supervisor as s
     calls=[];statuses=[]
+    clock=[0.0]
+    monkeypatch.setattr(s.time,'monotonic',lambda:clock[0])
     monkeypatch.setattr(s,'SYNC_CYCLE_SECONDS',.1)
     monkeypatch.setattr(s,'_RESUME_AFTER',None)
     def run(account,deadline,status_callback=None):
-        calls.append(deadline);time.sleep(.15);return 1
+        calls.append(deadline);clock[0]+=.2;return 1
     monkeypatch.setattr(s,'run_account',run)
     s.resync_accounts([{'user_id':i,'provider':'google','access_token':'unused'} for i in (1,2)],status_callback=lambda *a,**k:statuses.append(k))
     assert len(calls)==1 and any(v.get('status')=='error' for v in statuses)
@@ -93,8 +102,10 @@ def test_slow_first_account_does_not_starve_later_cycles(monkeypatch):
     import sync_supervisor as s
     monkeypatch.setattr(s,'SYNC_CYCLE_SECONDS',.05)
     monkeypatch.setattr(s,'_RESUME_AFTER',None)
+    clock=[0.0]
+    monkeypatch.setattr(s.time,'monotonic',lambda:clock[0])
     called=[]
-    def run(account,**kwargs):called.append(account['user_id']);time.sleep(.06);return 0
+    def run(account,**kwargs):called.append(account['user_id']);clock[0]+=.1;return 0
     monkeypatch.setattr(s,'run_account',run)
     accounts=[{'user_id':i,'provider':'google','access_token':'unused'} for i in (1,2)]
     s.resync_accounts(accounts);s.resync_accounts(accounts)
@@ -192,3 +203,9 @@ def test_busy_cycle_has_no_permanent_running_status(monkeypatch):
         with pytest.raises(s.SyncBudgetError):s.sync_user('google','unused',1)
     finally:s._CYCLE_SLOT.release()
     assert statuses[0]['status']=='error'
+
+
+def test_expired_cycle_never_launches_account_worker(monkeypatch):
+    import sync_supervisor as s
+    monkeypatch.setattr(s.multiprocessing,'get_context',lambda *a:pytest.fail('worker launched after deadline'))
+    with pytest.raises(s.SyncBudgetError):s.run_account({'provider':'google'},deadline=time.monotonic()-1)

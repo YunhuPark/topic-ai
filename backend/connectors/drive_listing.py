@@ -34,8 +34,9 @@ def collect_drive_files(request):
                 clean['owners'].append({'displayName':name})
             ids.add(clean['id']);files.append(clean)
             if len(files)>MAX_FILES:raise DriveListingError('Drive listing budget exceeded.')
-        token=response.get('nextPageToken')
-        if not token:return files
-        if not isinstance(token,str) or len(token)>4096 or token in tokens:raise DriveListingError('Drive page token repeated or invalid.')
+        token=response.get('nextPageToken','')
+        if not isinstance(token,str):raise DriveListingError('Invalid Drive page token.')
+        if token=='':return files
+        if len(token)>4096 or token in tokens:raise DriveListingError('Drive page token repeated or invalid.')
         tokens.add(token)
     raise DriveListingError('Drive page budget exceeded.')

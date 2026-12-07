@@ -69,6 +69,7 @@ def _small_json(path):
 
 
 def run_account(account,*,deadline,status_callback=None):
+    if time.monotonic()>=deadline:raise SyncBudgetError('Synchronization exceeded its time budget.')
     context=multiprocessing.get_context('spawn');ready=context.Event();start=context.Event()
     with tempfile.TemporaryDirectory(prefix='topic-sync-') as directory:
         tree=ProcessTree();process=context.Process(target=ACCOUNT_TARGET,args=(account,directory,ready,start))
@@ -78,7 +79,10 @@ def run_account(account,*,deadline,status_callback=None):
             while not ready.wait(min(.05,max(0,deadline-time.monotonic()))):
                 if not process.is_alive():raise SyncBudgetError('Synchronization worker failed.')
                 if time.monotonic()>=deadline:raise SyncBudgetError('Synchronization exceeded its time budget.')
-            tree.attach(process);start.set()
+            if time.monotonic()>=deadline:raise SyncBudgetError('Synchronization exceeded its time budget.')
+            tree.attach(process)
+            if time.monotonic()>=deadline:raise SyncBudgetError('Synchronization exceeded its time budget.')
+            start.set()
             while process.is_alive():
                 remaining=deadline-time.monotonic()
                 if remaining<=0:raise SyncBudgetError('Synchronization exceeded its time budget.')
