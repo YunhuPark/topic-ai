@@ -634,16 +634,14 @@ _sync_slots = threading.BoundedSemaphore(MAX_CONCURRENT_SYNCS)
 
 
 def sync_documents_for_user(provider: str, access_token: str, user_id: Optional[int] = None) -> int:
-    if user_id is not None:
-        _set_sync_status(user_id, provider, status="running", phase="queued", done=None, total=None)
-    with _sync_slots:
-        return _sync_documents_for_user(provider, access_token, user_id)
+    from sync_supervisor import sync_user
+    return sync_user(provider, access_token, user_id, status_callback=_set_sync_status)
 
 
 def _sync_documents_for_user(provider: str, access_token: str, user_id: Optional[int] = None) -> int:
     """계정을 연동한 사람 본인의 access token으로, 그 사람이 실제 접근 가능한 문서 전체를
-    가져와 Vector DB에 반영한다. API 서버와 같은 프로세스 안에서 바로 실행되므로, 오프라인
-    스크립트와 달리 서버 재시작 없이 바로 검색에 반영된다.
+    가져와 Vector DB에 반영한다. 감독되는 작업 프로세스에서 같은 영구 DB를 사용하므로,
+    서버 재시작 없이 바로 검색에 반영된다. 상태는 부모 API 프로세스에 중계된다.
 
     증분 방식이다 — 목록 조회는 매번 하지만(사라진 문서를 알아내야 하므로) 본문을 다시 받아와
     임베딩하는 건 원본이 실제로 바뀐 문서뿐이다. 반환값은 **새로 임베딩한 문서 수**.

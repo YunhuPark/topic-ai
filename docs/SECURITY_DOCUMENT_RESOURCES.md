@@ -9,7 +9,8 @@ their body. Existing Google user/service credentials and refresh support are
 reused, with5s connect/15s read/refresh timeouts. No credentials appear in errors.
 The complete transfer now has a60s supervised deadline, including refresh and
 slow-progressing bodies. Native Sheets JSON/text is separately budgeted in the
-same worker; see SECURITY_NATIVE_SHEETS_DEADLINE.md. Drive listing stays separate.
+same worker; see SECURITY_NATIVE_SHEETS_DEADLINE.md. Drive listing and operational
+sync-cycle deadlines are covered in SECURITY_SYNC_CYCLE.md.
 Transport/authentication errors and worker launch failures preserve existing
 index data and retry next sync; only deterministic budget rejects become
 filename-only entries.

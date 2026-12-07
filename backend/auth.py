@@ -118,9 +118,10 @@ def _sync_after_link(provider: str, stored_token: str, user_id: int) -> Optional
     try:
         # google은 linked_accounts에 refresh_token을 저장해두고(만료 없이 오래 씀), 실제
         # Drive API 호출에 쓸 짧은 수명 access_token은 그때그때 새로 발급받아야 한다.
-        access_token = refresh_google_access_token(stored_token) if provider == "google" else stored_token
         import rag_pipeline
-        return rag_pipeline.sync_documents_for_user(provider, access_token, user_id=user_id)
+        from sync_supervisor import sync_user
+        return sync_user(provider, stored_token, user_id, status_callback=rag_pipeline._set_sync_status,
+                         refresh_google=provider == "google")
     except Exception as e:
         print(f"{provider} 문서 동기화 실패: {e}")
         return None

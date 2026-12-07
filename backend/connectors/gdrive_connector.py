@@ -36,10 +36,10 @@ from typing import Optional
 from dotenv import load_dotenv
 from google.oauth2 import service_account
 from google.oauth2.credentials import Credentials as UserCredentials
-from googleapiclient.discovery import build
+from types import SimpleNamespace
 from googleapiclient.errors import HttpError
 from connectors.document_archive import DocumentArchiveError
-from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file, download_native_sheet
+from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file, download_native_sheet, download_drive_listing
 from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document
 
 load_dotenv()
@@ -77,12 +77,18 @@ def _get_drive_service():
             f"'{key_file}' 위치에 JSON 키 파일을 두거나 backend/.env의 GOOGLE_SERVICE_ACCOUNT_FILE로 경로를 지정하세요."
         )
     credentials = service_account.Credentials.from_service_account_file(key_file, scopes=SCOPES)
-    return build("drive", "v3", credentials=credentials), build("sheets", "v4", credentials=credentials)
+    return _transport_services(credentials)
+
+
+def _transport_services(credentials):
+    # Only credentials are needed: no discovery HTTP before the supervisor.
+    service = SimpleNamespace(_http=SimpleNamespace(credentials=credentials, request=lambda: None))
+    return service, service
 
 
 def _build_services_for_user(access_token: str):
     credentials = UserCredentials(token=access_token)
-    return build("drive", "v3", credentials=credentials), build("sheets", "v4", credentials=credentials)
+    return _transport_services(credentials)
 
 
 # 검색 대상이 될 이유가 없는 코드/빌드 산출물 확장자 — 실사용 중 사용자 Drive에 프로젝트
@@ -131,21 +137,7 @@ def _list_shared_files(drive_service) -> list[dict]:
     예전처럼 지원 형식으로 목록 조회 자체를 제한하지는 않는다. 본문을 추출할 수 있는 형식
     (Docs/Sheets/Slides/PDF/docx/xlsx/pptx/hwpx)은 실제 내용을, 그 외(이미지/동영상/zip/
     레거시 .hwp 등)는 파일명만 색인한다 — 어느 쪽이든 _convert_files에서 결정된다."""
-    files = []
-    page_token: Optional[str] = None
-    query = "mimeType != 'application/vnd.google-apps.folder' and trashed = false"
-    while True:
-        response = drive_service.files().list(
-            q=query,
-            spaces="drive",
-            fields="nextPageToken, files(id, name, mimeType, modifiedTime, owners, webViewLink)",
-            pageToken=page_token,
-            pageSize=100,
-        ).execute()
-        files.extend(response.get("files", []))
-        page_token = response.get("nextPageToken")
-        if not page_token:
-            break
+    files = download_drive_listing(drive_service)
     return [
         f for f in files
         if not (f.get("name") or "").lower().endswith(_JUNK_EXTENSIONS)

@@ -1,3 +1,6 @@
+Drive listing and whole operational syncs are additionally supervised as
+described in SECURITY_SYNC_CYCLE.md; the per-transfer details below still apply.
+
 # Native Sheets and whole-transfer deadlines
 
 Drive media, native Docs/Slides text exports and native Sheets now run in a
