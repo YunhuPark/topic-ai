@@ -33,6 +33,22 @@ def test_eocd_signature_inside_comment_retains_stdlib_failure_boundary():
     with pytest.raises(budget.DocumentArchiveError): budget.validate_document_archive(raw)
 
 
+def test_ambiguous_eocd_cannot_bypass_preallocation_limits(monkeypatch):
+    raw = archive([(str(i), b"") for i in range(1000)])
+    end = raw.rfind(b"PK\x05\x06")
+    _, _, _, _, count, cd_size, cd_offset, _ = struct.unpack_from("<4s4H2LH", raw, end)
+    fake = struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, count, count, cd_size + 22, cd_offset, 0)
+    outer = struct.pack("<4s4H2LH", b"PK\x05\x06", 0, 0, 0, 0, 0, 0, len(fake) + 1)
+    ambiguous = raw[:end] + outer + fake + b"x"
+    calls = []
+    def constructor(*args):
+        calls.append(True)
+        raise RuntimeError("ZipFile metadata construction must not run")
+    monkeypatch.setattr(budget.zipfile, "ZipFile", constructor)
+    with pytest.raises(budget.DocumentArchiveError): budget.validate_document_archive(ambiguous)
+    assert calls == []
+
+
 def test_raw_budget_rejects_before_zip_metadata_construction(monkeypatch):
     raw = archive(); monkeypatch.setattr(budget, "MAX_ARCHIVE_BYTES", len(raw) - 1)
     monkeypatch.setattr(budget.zipfile, "ZipFile", lambda *a: pytest.fail("must reject before ZipFile"))

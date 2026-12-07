@@ -25,14 +25,11 @@ def validate_document_archive(data: bytes | io.BytesIO) -> io.BytesIO:
         # Bound metadata allocation before ZipFile constructs all ZipInfo objects.
         buf.seek(max(0, size - 65557))
         tail = buf.read(65557)
-        search_end = len(tail)
-        while True:
-            end = tail.rfind(b"PK\x05\x06", 0, search_end)
-            if end < 0:
-                raise DocumentArchiveError("Invalid document archive.")
-            if len(tail) - end >= 22 and end + 22 + struct.unpack_from("<H", tail, end + 20)[0] == len(tail):
-                break
-            search_end = end  # An EOCD-looking byte sequence can occur in a comment.
+        # Match stdlib's last-signature selection. Falling back to an earlier
+        # record would validate different limits from the parser's own record.
+        end = tail.rfind(b"PK\x05\x06")
+        if end < 0 or len(tail) - end < 22:
+            raise DocumentArchiveError("Invalid document archive.")
         if end >= 20 and tail[end - 20:end - 16] == b"PK\x06\x07":
             raise DocumentArchiveError("ZIP64 document metadata is not supported.")
         _, disk, cd_disk, disk_count, count, cd_size, cd_offset, comment = struct.unpack_from("<4s4H2LH", tail, end)
