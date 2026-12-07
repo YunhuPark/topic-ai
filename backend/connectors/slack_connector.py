@@ -29,10 +29,8 @@ from typing import Optional
 from urllib.parse import urlparse
 
 import requests
-from docx import Document as DocxDocument
 from dotenv import load_dotenv
-from pypdf import PdfReader
-from connectors.document_archive import validate_document_archive
+from connectors.document_parser import extract_document
 
 load_dotenv()
 
@@ -226,11 +224,9 @@ def _extract_file_text(f: dict, headers: dict) -> str:
         return ""  # Slack이 알려주는 크기가 이미 크면 다운로드 자체를 건너뛴다
     try:
         if filetype == "pdf" or name.endswith(".pdf"):
-            reader = PdfReader(io.BytesIO(_download_slack_file(url, headers)))
-            return "\n\n".join((p.extract_text() or "") for p in reader.pages).strip()
+            return extract_document('slack-pdf', _download_slack_file(url, headers))
         if filetype == "docx" or name.endswith(".docx"):
-            doc = DocxDocument(validate_document_archive(_download_slack_file(url, headers)))
-            return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
+            return extract_document('slack-docx', _download_slack_file(url, headers))
         if name.endswith((".txt", ".md", ".csv", ".log", ".json", ".yaml", ".yml")):
             return _download_slack_file(url, headers).decode("utf-8", errors="replace")
     except Exception:
