@@ -32,6 +32,7 @@ import requests
 from docx import Document as DocxDocument
 from dotenv import load_dotenv
 from pypdf import PdfReader
+from connectors.document_archive import validate_document_archive
 
 load_dotenv()
 
@@ -228,7 +229,7 @@ def _extract_file_text(f: dict, headers: dict) -> str:
             reader = PdfReader(io.BytesIO(_download_slack_file(url, headers)))
             return "\n\n".join((p.extract_text() or "") for p in reader.pages).strip()
         if filetype == "docx" or name.endswith(".docx"):
-            doc = DocxDocument(io.BytesIO(_download_slack_file(url, headers)))
+            doc = DocxDocument(validate_document_archive(_download_slack_file(url, headers)))
             return "\n".join(p.text for p in doc.paragraphs if p.text.strip())
         if name.endswith((".txt", ".md", ".csv", ".log", ".json", ".yaml", ".yml")):
             return _download_slack_file(url, headers).decode("utf-8", errors="replace")
