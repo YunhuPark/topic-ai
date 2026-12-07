@@ -105,6 +105,15 @@ def test_spawned_whole_work_deadline_cleanup_and_recovery(monkeypatch,tmp_path):
     assert d._run_download(None,'fixture','media').getvalue()==b'ok'
 
 
+def test_spawned_transfer_from_background_sync_thread(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from connectors import document_download as d
+    monkeypatch.setattr(d,'_network_task',valid_task)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        future=pool.submit(d._run_download,None,'fixture','media')
+        assert future.result(timeout=10).getvalue()==b'ok'
+
+
 def test_native_sheet_normal_text_and_quoted_tab():
     from connectors.native_sheets import collect_sheet_text
     calls=[]
