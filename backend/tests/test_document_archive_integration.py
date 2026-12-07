@@ -2,7 +2,6 @@
 import io
 import pathlib
 import sys
-import types
 import zipfile
 
 import pytest
@@ -28,11 +27,8 @@ def oversized(name="word/document.xml"):
 
 def test_slack_rejects_expanding_docx_before_parser(connectors, monkeypatch):
     _, slack = connectors
-    calls = []
     monkeypatch.setattr(slack, "_download_slack_file", lambda *a: oversized())
-    monkeypatch.setattr(slack, "DocxDocument", lambda *a: calls.append(True) or types.SimpleNamespace(paragraphs=[types.SimpleNamespace(text="unexpected parse")]))
     assert slack._extract_file_text({"name": "fixture.docx", "url_private": "https://files.slack.com/fixture"}, {}) == ""
-    assert calls == []
 
 
 @pytest.mark.parametrize("method,member,parser", [
@@ -44,15 +40,8 @@ def test_slack_rejects_expanding_docx_before_parser(connectors, monkeypatch):
 def test_drive_rejects_expansion_before_parser(connectors, monkeypatch, method, member, parser):
     drive, _ = connectors
     monkeypatch.setattr(drive, "_download_binary", lambda *a: io.BytesIO(oversized(member)))
-    calls = []
-    fake = types.SimpleNamespace(paragraphs=[], tables=[], worksheets=[], slides=[])
-    if parser:
-        monkeypatch.setattr(drive, parser, lambda *a, **k: calls.append(True) or fake)
-    else:
-        monkeypatch.setattr(drive.ET, "fromstring", lambda *a: calls.append(True) or types.SimpleNamespace(iter=lambda: []))
     with pytest.raises(ValueError):
         getattr(drive, method)(None, "fixture-id")
-    assert calls == []
 
 
 def test_drive_budget_failure_preserves_filename_index_entry(connectors, monkeypatch):

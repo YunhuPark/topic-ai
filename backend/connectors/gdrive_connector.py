@@ -31,21 +31,16 @@ import io
 import os
 import re
 import time
-import zipfile
-import xml.etree.ElementTree as ET
 from typing import Optional
 
 from dotenv import load_dotenv
-from docx import Document as DocxDocument
 from google.oauth2 import service_account
 from google.oauth2.credentials import Credentials as UserCredentials
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
-from googleapiclient.http import MediaIoBaseDownload
-from openpyxl import load_workbook
-from pptx import Presentation
-from pypdf import PdfReader
-from connectors.document_archive import DocumentArchiveError, validate_document_archive
+from connectors.document_archive import DocumentArchiveError
+from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file
+from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document
 
 load_dotenv()
 
@@ -161,7 +156,7 @@ def _list_shared_files(drive_service) -> list[dict]:
 def _export_plain_text(drive_service, file_id: str) -> str:
     """Docs/Slides 둘 다 Drive의 text/plain 내보내기를 지원한다 (Slides는 슬라이드 안의
     텍스트 상자 내용을 순서대로 뽑아준다)."""
-    content = drive_service.files().export(fileId=file_id, mimeType="text/plain").execute()
+    content = download_drive_file(drive_service, file_id, export=True).getvalue()
     text = content.decode("utf-8", errors="replace") if isinstance(content, bytes) else str(content)
     # Google 내보내기가 앞에 BOM을 붙이고 줄바꿈을 \r\n으로 주는 것을 정리
     return text.lstrip("﻿").replace("\r\n", "\n")
@@ -217,81 +212,28 @@ def _export_sheet_text(sheets_service, file_id: str) -> str:
 
 
 def _download_binary(drive_service, file_id: str) -> io.BytesIO:
-    """업로드된 원본 파일(PDF/DOCX/XLSX/PPTX/HWPX)은 Drive가 변환해주지 않으므로
-    바이트 그대로 내려받는다."""
-    buf = io.BytesIO()
-    request = drive_service.files().get_media(fileId=file_id)
-    downloader = MediaIoBaseDownload(buf, request)
-    done = False
-    while not done:
-        _, done = downloader.next_chunk()
-    buf.seek(0)
-    return buf
+    return download_drive_file(drive_service, file_id)
 
 
 def _extract_pdf_text(drive_service, file_id: str) -> str:
-    """스캔 이미지로만 된 PDF는 텍스트 레이어가 없어 빈 문자열이 나올 수 있다 (OCR은 범위 밖)."""
-    reader = PdfReader(_download_binary(drive_service, file_id))
-    pages_text = [page.extract_text() or "" for page in reader.pages]
-    return "\n\n".join(t for t in pages_text if t.strip())
+    return extract_document('pdf', _download_binary(drive_service, file_id))
 
 
 def _extract_docx_text(drive_service, file_id: str) -> str:
-    doc = DocxDocument(validate_document_archive(_download_binary(drive_service, file_id)))
-    lines = [p.text for p in doc.paragraphs if p.text.strip()]
-    for table in doc.tables:
-        for row in table.rows:
-            cells_text = [c.text for c in row.cells if c.text.strip()]
-            if cells_text:
-                lines.append("\t".join(cells_text))
-    return "\n".join(lines)
+    return extract_document('docx', _download_binary(drive_service, file_id))
 
 
 def _extract_xlsx_text(drive_service, file_id: str) -> str:
-    workbook = load_workbook(validate_document_archive(_download_binary(drive_service, file_id)), data_only=True, read_only=True)
-    sections = []
-    for sheet in workbook.worksheets:
-        rows_text = [
-            "\t".join(str(cell) for cell in row if cell is not None)
-            for row in sheet.iter_rows(values_only=True)
-            if any(cell is not None for cell in row)
-        ]
-        if rows_text:
-            sections.append(f"[시트: {sheet.title}]\n" + "\n".join(rows_text))
-    return "\n\n".join(sections)
+    return extract_document('xlsx', _download_binary(drive_service, file_id))
 
 
 def _extract_pptx_text(drive_service, file_id: str) -> str:
-    presentation = Presentation(validate_document_archive(_download_binary(drive_service, file_id)))
-    sections = []
-    for i, slide in enumerate(presentation.slides, start=1):
-        texts = [
-            shape.text_frame.text
-            for shape in slide.shapes
-            if shape.has_text_frame and shape.text_frame.text.strip()
-        ]
-        if texts:
-            sections.append(f"[슬라이드 {i}]\n" + "\n".join(texts))
-    return "\n\n".join(sections)
+    return extract_document('pptx', _download_binary(drive_service, file_id))
 
 
 def _extract_hwpx_text(drive_service, file_id: str) -> str:
-    """HWPX(2014년 이후 한글의 zip+XML 기반 포맷)는 Contents/section*.xml 안에 문단이
-    <hp:p>/<hp:t> 같은 태그로 들어있다. 네임스페이스 접두사와 무관하게 로컬 태그명이
-    't'인 요소의 텍스트만 순서대로 이어붙인다."""
-    buf = validate_document_archive(_download_binary(drive_service, file_id))
-    lines = []
-    with zipfile.ZipFile(buf) as z:
-        section_names = sorted(
-            n for n in z.namelist() if n.startswith("Contents/section") and n.endswith(".xml")
-        )
-        for name in section_names:
-            root = ET.fromstring(z.read(name))
-            for elem in root.iter():
-                tag = elem.tag.split("}")[-1]
-                if tag == "t" and elem.text:
-                    lines.append(elem.text)
-    return "\n".join(lines)
+    return extract_document('hwpx', _download_binary(drive_service, file_id))
+
 
 
 def _extract_content(drive_service, sheets_service, f: dict) -> Optional[str]:
@@ -315,7 +257,9 @@ def _extract_content(drive_service, sheets_service, f: dict) -> Optional[str]:
             return _extract_pptx_text(drive_service, f["id"])
         if name.endswith(".hwpx"):
             return _extract_hwpx_text(drive_service, f["id"])
-    except DocumentArchiveError:
+    except DocumentParserBusyError:
+        raise  # Transient contention must retry next sync, not cache filename-only.
+    except (DocumentArchiveError, DocumentResourceError, DocumentDownloadError):
         return None  # Keep filename indexing without parsing the rejected archive.
     if name.endswith(".hwp"):
         # 레거시 바이너리 .hwp는 신뢰할 만한 순수 파이썬 파서가 없어 건너뛴다
@@ -369,6 +313,10 @@ def _convert_files(
 
         try:
             content = _extract_content(drive_service, sheets_service, f)
+        except (DocumentParserBusyError, DocumentTransportError):
+            continue  # Keep the old indexed version; retry this modified file next sync.
+        except (DocumentResourceError, DocumentDownloadError):
+            content = None  # Preserve filename when download/parser budgets reject input.
         except Exception as e:
             # HttpError뿐 아니라 손상된 PDF(pypdf), 잘린 hwpx(BadZipFile), XML 파싱 오류 등도
             # 여기서 잡아야 한다 — 예전엔 파일 하나 때문에 그 주기의 Drive 수집 전체가 날아갔다.
