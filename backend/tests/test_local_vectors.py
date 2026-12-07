@@ -56,6 +56,22 @@ def test_metadata_update_preserves_vector_and_document_and_delete(tmp_path):
     assert db._collection.get()['ids'] == ['b']
 
 
+def test_owner_updates_and_removals_commit_together(tmp_path):
+    db=store(tmp_path);seed(db)
+    db.update(ids=['a'],metadatas=[{'syncedBy':',3,'}],delete_ids=['b'])
+    assert db.get()['ids']==['a'] and db.get()['metadatas'][0]['syncedBy']==',3,'
+
+
+def test_failed_owner_removal_rolls_back_metadata_changes(tmp_path):
+    import sqlite3
+    db=store(tmp_path);seed(db);before=db.get()
+    with sqlite3.connect(db.path) as connection:
+        connection.execute("CREATE TRIGGER synthetic_failure BEFORE DELETE ON vectors BEGIN SELECT RAISE(ABORT,'synthetic'); END")
+    with pytest.raises(sqlite3.DatabaseError):
+        db.update(ids=['a'],metadatas=[{'syncedBy':',3,'}],delete_ids=['b'])
+    assert db.get()==before
+
+
 @pytest.mark.parametrize('bad', [[1], [float('nan'), 0], [float('inf'), 0]])
 def test_invalid_batches_do_not_partially_write(tmp_path, bad):
     db = store(tmp_path)

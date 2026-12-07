@@ -1,3 +1,4 @@
+from worker_fixtures import sleeping_account, successful_account, heartbeat_account, heartbeat_writer, real_account_fixture
 import io
 import json
 from pathlib import Path
@@ -39,35 +40,12 @@ def test_malformed_falsy_next_page_token_is_not_completion(token):
         collect_drive_files(lambda *a:{'files':[{'id':'present'}],'nextPageToken':token})
 
 
-def sleeping_account(account,directory,ready,start):
-    from process_tree import enter_child_tree
-    enter_child_tree();ready.set();start.wait()
-    time.sleep(20)
 
 
-def successful_account(account,directory,ready,start):
-    from process_tree import enter_child_tree
-    enter_child_tree();ready.set();start.wait()
-    (Path(directory)/'result').write_text(json.dumps({'ok':True,'count':2}))
 
 
-def heartbeat_account(account,directory,ready,start):
-    from process_tree import enter_child_tree
-    enter_child_tree();ready.set();start.wait()
-    code="from pathlib import Path;import time;p=Path("+repr(account['access_token'])+");\nwhile True:\n with p.open('a') as f:f.write('x');f.flush()\n time.sleep(.02)"
-    if account.get('nested'):
-        import multiprocessing
-        multiprocessing.get_context('spawn').Process(target=heartbeat_writer,args=(account['access_token'],)).start()
-    else:
-        subprocess.Popen([sys.executable,'-c',code],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    time.sleep(20)
 
 
-def heartbeat_writer(path):
-    path=Path(path)
-    for _ in range(1000):
-        with path.open('a') as stream:stream.write('x');stream.flush()
-        time.sleep(.02)
 
 
 @pytest.mark.parametrize('nested',[False,True])
@@ -136,19 +114,6 @@ def test_real_sync_pipeline_prunes_only_after_complete_fetch(complete):
         assert calls==[]
 
 
-def real_account_fixture(account,directory,ready,start):
-    import types
-    import sync_supervisor as s
-    calls=[]
-    rag=types.ModuleType('rag_pipeline');auth=types.ModuleType('auth')
-    def sync(provider,token,uid):
-        assert token=='refreshed'
-        rag._set_sync_status(uid,provider,phase='embedding',done=1,total=2)
-        return 2
-    rag._sync_documents_for_user=sync
-    auth.refresh_google_access_token=lambda token:'refreshed'
-    sys.modules['rag_pipeline']=rag;sys.modules['auth']=auth
-    s._account_worker(account,directory,ready,start)
 
 
 def test_real_worker_refresh_sync_and_terminal_status(monkeypatch):

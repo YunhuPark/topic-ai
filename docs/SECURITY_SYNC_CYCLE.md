@@ -33,6 +33,23 @@ and missing-document pruning; failed/incomplete enumeration never starts either.
 Only a successful complete source result can prune missing entries. No promise
 of a provider-wide consistent snapshot during concurrent remote edits is made.
 
+New/changed chunks carry syncComplete=0 until every embedding batch and stale
+sibling cleanup succeeds,then one existing SQLite metadata-update transaction
+marks them complete. A worker-local pending-chunk count cache derived from the
+existing metadata scan forces incomplete documents to refetch/re-ingest while
+keeping their IDs eligible for legitimate missing-document pruning. Pending
+old chunk counts survive interruption,including a missing base chunk or a
+shorter retry. Metadata lookup/finalization failures defer instead of treating
+unknown state as a new/complete document. Legacy metadata without this marker
+retains its prior complete behavior; historical partial ingests are not audited.
+Recovery also preserves the union of actual sibling owners. Missing-document
+pruning queries actual sibling rows (even without a base),keeps each row's
+pending marker,and commits owner updates/deletions in one existing SQLite
+transaction so interrupted pruning cannot leave a half-removed owner set.
+No table/schema change is needed. Retrying incomplete documents may repeat the
+application's normally configured embedding calls; tests/deployment never invoke
+live providers or enable/change any paid configuration.
+
 The parent API and worker share the existing persistent databases. No new token
 storage,encryption key,dependency,configuration,schedule or paid infrastructure
 is added. Existing900-second polling interval remains; source deployment needs
