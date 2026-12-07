@@ -103,43 +103,8 @@ AUTO_RESYNC_INTERVAL_SECONDS = int(os.getenv("AUTO_RESYNC_INTERVAL_SECONDS", "90
 
 
 async def _resync_accounts(accounts: list[dict], label: str):
-    for acc in accounts:
-        user_id, provider = acc["user_id"], acc["provider"]
-        try:
-            stored_token = acc["access_token"]
-            # google은 linked_accounts에 refresh_token을 저장해두므로, 실제 수집에 쓸
-            # 짧은 수명 access_token을 그때그때 새로 발급받아야 한다 (블로킹 HTTP 호출이라
-            # 이벤트 루프를 막지 않도록 스레드로 돌린다).
-            if provider == "google":
-                stored_token = await asyncio.to_thread(auth.refresh_google_access_token, stored_token)
-            try:
-                count = await asyncio.to_thread(
-                    rag_pipeline.sync_documents_for_user, provider, stored_token, user_id
-                )
-            except Exception as e:
-                # 토큰 만료(401)면 refresh_token으로 한 번 갱신해서 재시도한다 —
-                # GitLab access token은 기본 2시간이면 만료되므로 이게 없으면 연동이 곧 죽는다.
-                if "401" not in str(e):
-                    raise
-                refreshed = await asyncio.to_thread(
-                    auth.refresh_provider_access_token, user_id, provider
-                )
-                if not refreshed:
-                    raise
-                print(f"[{label}] user_id={user_id} provider={provider} 토큰 갱신 후 재시도")
-                count = await asyncio.to_thread(
-                    rag_pipeline.sync_documents_for_user, provider, refreshed, user_id
-                )
-            print(f"[{label}] user_id={user_id} provider={provider} 새 임베딩 {count}개")
-        except Exception as e:
-            print(f"[{label} 실패] user_id={user_id} provider={provider}: {e}")
-            # Google refresh_token 만료처럼 sync_documents_for_user를 호출하기도 전에 실패하면
-            # 거기 안의 _set_sync_status가 아예 안 돌아서, 화면은 계속 "연결됨"으로만 보이고
-            # 사용자가 알 방법이 없었다 — 어디서 실패했든 여기서 한 번 더 기록해 둔다.
-            rag_pipeline._set_sync_status(
-                user_id, provider, status="error", phase=None, error=str(e),
-                finishedAt=datetime.now(timezone.utc).isoformat(),
-            )
+    from sync_supervisor import resync_accounts
+    await asyncio.to_thread(resync_accounts, accounts, status_callback=rag_pipeline._set_sync_status)
 
 
 async def _auto_resync_loop():

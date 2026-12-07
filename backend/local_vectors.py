@@ -130,7 +130,7 @@ class SQLiteVectorStore:
                     result['embeddings'].append(np.frombuffer(blob, dtype='<f4').tolist())
         return result
 
-    def update(self, *, ids, metadatas):
+    def update(self, *, ids, metadatas, delete_ids=None):
         if len(ids) != len(metadatas):
             raise ValueError('Batch lengths differ')
         with self._db() as conn:
@@ -142,6 +142,8 @@ class SQLiteVectorStore:
                     meta.update(updates)
                     conn.execute('UPDATE vectors SET metadata=? WHERE id=?',
                                  (json.dumps(meta, ensure_ascii=False, allow_nan=False), ident))
+            if delete_ids:
+                conn.executemany('DELETE FROM vectors WHERE id=?',((ident,) for ident in delete_ids))
 
     def delete(self, *, ids):
         with self._db() as conn:

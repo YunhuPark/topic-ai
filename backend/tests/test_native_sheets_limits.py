@@ -1,3 +1,4 @@
+from worker_fixtures import slow_task, valid_task, credential_task, slow_http_task, real_task_with_synthetic_fetch
 import io
 import json
 from pathlib import Path
@@ -10,46 +11,14 @@ import pytest
 sys.path.insert(0,str(Path(__file__).parents[1]))
 
 
-def slow_task(credentials,file_id,mode,directory):
-    time.sleep(15)
 
 
-def valid_task(credentials,file_id,mode,directory):
-    p=Path(directory)
-    (p/'data').write_bytes(b'ok')
-    (p/'status').write_text('ok')
 
 
-def credential_task(credentials,file_id,mode,directory):
-    assert credentials is not None
-    if hasattr(credentials,'sign_bytes'):
-        assert len(credentials.sign_bytes(b'synthetic'))>0
-    else:assert credentials.token=='synthetic-unused'
-    valid_task(credentials,file_id,mode,directory)
 
 
-def slow_http_task(credentials,file_id,mode,directory):
-    import requests
-    from connectors.document_download import read_bounded_response
-    with requests.get(file_id,stream=True,timeout=(1,2)) as response:
-        read_bounded_response(response)
-    valid_task(credentials,file_id,mode,directory)
 
 
-def real_task_with_synthetic_fetch(credentials,file_id,mode,directory):
-    import os
-    from connectors import document_download as d
-    def fetch(*args):
-        assert 'SYNTHETIC_UNRELATED_SECRET' not in os.environ
-        if sys.platform.startswith('linux'):
-            import resource
-            assert resource.getrlimit(resource.RLIMIT_CPU)==(10,10)
-            assert resource.getrlimit(resource.RLIMIT_AS)==(384*1024*1024,)*2
-        if file_id=='budget':raise d.DocumentDownloadError('synthetic')
-        if file_id=='transport':raise d.DocumentTransportError('synthetic')
-        return io.BytesIO(b'synthetic fixture')
-    d._fetch_google=fetch
-    d._network_task(credentials,file_id,mode,directory)
 
 
 @pytest.mark.parametrize('result',['ok','budget','transport'])

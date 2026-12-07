@@ -156,7 +156,8 @@ def test_legacy_acl_is_refetched_and_metadata_rewritten_even_when_content_unchan
     previous = {"id": doc["id"], "syncedBy": ",1,", "sourceUpdatedAt": "same", "contentHash": rag.content_hash("title", "body")}
     writes = []
     collection = types.SimpleNamespace(get=lambda **k: {"ids": [doc["id"]], "metadatas": [previous]},
-        upsert=lambda **k: writes.extend(k["metadatas"]))
+        upsert=lambda **k: writes.extend(k["metadatas"]),
+        update=lambda **k: [row.update(meta) for row,meta in zip(writes,k['metadatas'])])
     monkeypatch.setattr(rag, "get_vectorstore", lambda: types.SimpleNamespace(_collection=collection))
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-not-a-provider-key")
     monkeypatch.setattr(rag.embeddings, "embed_documents", lambda texts: [[0.0]] * len(texts))
@@ -173,7 +174,8 @@ def test_changed_repository_ref_rewrites_acl_with_identical_content(real_rag, mo
            "permissionVersion": 1, "permissionPath": "/projects/test/repository/files/a/raw?ref=new"}
     previous = dict(doc, contentHash=rag.content_hash("title", "body"), permissionPath="/projects/test/repository/files/a/raw?ref=old", syncedBy=",1,")
     writes = []
-    collection = types.SimpleNamespace(get=lambda **k: {"ids": ["file"], "metadatas": [previous]}, upsert=lambda **k: writes.extend(k["metadatas"]))
+    collection = types.SimpleNamespace(get=lambda **k: {"ids": ["file"], "metadatas": [previous]}, upsert=lambda **k: writes.extend(k["metadatas"]),
+        update=lambda **k:[row.update(meta) for row,meta in zip(writes,k['metadatas'])])
     monkeypatch.setattr(rag, "get_vectorstore", lambda: types.SimpleNamespace(_collection=collection))
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-not-a-provider-key")
     monkeypatch.setattr(rag.embeddings, "embed_documents", lambda texts: [[0.0]] * len(texts))

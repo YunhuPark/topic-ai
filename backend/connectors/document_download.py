@@ -49,7 +49,7 @@ def _fetch_google(credentials, file_id, mode):
     params = {'mimeType': 'text/plain'} if export else {'alt': 'media'}
     try:
         with AuthorizedSession(credentials, refresh_timeout=15) as session:
-            if mode == 'sheets':
+            if mode in ('sheets','listing'):
                 import json
                 cumulative = 0; last_call = time.monotonic()
                 def request_json(url, params):
@@ -57,7 +57,7 @@ def _fetch_google(credentials, file_id, mode):
                     for attempt in range(5):
                         remaining = 8*1024*1024 - cumulative
                         if remaining <= 0: raise DocumentDownloadError('Sheet response budget exceeded.')
-                        time.sleep(max(0, 1.1 - (time.monotonic() - last_call)))
+                        time.sleep(max(0, (1.1 if mode=='sheets' else 0) - (time.monotonic() - last_call)))
                         last_call = time.monotonic()
                         with session.get(url, params=params, headers={'Accept-Encoding':'identity'},
                                          stream=True, allow_redirects=False, timeout=(5,15)) as response:
@@ -78,6 +78,9 @@ def _fetch_google(credentials, file_id, mode):
                             raise DocumentTransportError('Invalid sheet response.') from None
                     raise DocumentTransportError('Sheet download failed.')
                 try:
+                    if mode=='listing':
+                        from connectors.drive_listing import collect_drive_files
+                        return io.BytesIO(json.dumps(collect_drive_files(request_json),ensure_ascii=False,separators=(',',':')).encode('utf-8'))
                     text = collect_sheet_text(file_id, request_json)
                 except DocumentDownloadError:
                     raise
@@ -175,6 +178,12 @@ def download_drive_file(service, file_id, *, export=False):
 
 def download_native_sheet(service,file_id):
     return _download_for_service(service,file_id,'sheets').getvalue().decode('utf-8')
+
+
+def download_drive_listing(service):
+    import json
+    try:return json.loads(_download_for_service(service,'','listing').getvalue())
+    except Exception:raise DocumentTransportError('Drive listing incomplete; retry later.') from None
 
 
 def _download_for_service(service,file_id,mode):

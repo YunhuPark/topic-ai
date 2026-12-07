@@ -233,8 +233,7 @@ def _load_existing_metadata(vectorstore, ids: list[str]) -> dict[str, dict]:
     try:
         got = vectorstore._collection.get(ids=ids, include=["metadatas"])
     except Exception as e:
-        print(f"기존 메타데이터 조회 실패(새로 적재로 진행): {e}")
-        return {}
+        raise RuntimeError('Existing index metadata unavailable; retry later.') from None
     return {
         doc_id: (meta or {})
         for doc_id, meta in zip(got.get("ids", []), got.get("metadatas", []))
@@ -252,6 +251,8 @@ def content_hash(title: str, content: str) -> str:
 META_CONTENT_MAX_CHARS = int(os.getenv("META_CONTENT_MAX_CHARS", "20000"))
 EMBED_BATCH_SIZE = 64   # 임베딩 API 한 번에 보내는 청크 수 (OpenAIDirectEmbeddings.batch_size와 같게)
 EMBED_WORKERS = int(os.getenv("EMBED_WORKERS", "2"))       # 임베딩 API를 동시에 부르는 수 — 저장(Chroma upsert)은 메인 스레드에서 직렬
+_pending_chunk_counts = {}  # Worker-local recovery hints populated by _known_documents.
+_pending_chunk_owners = {}
 
 
 def ingest_documents(
@@ -297,11 +298,12 @@ def ingest_documents(
         base_id = doc['id']
         prev = existing.get(base_id, {})
         owners = synced_by_set(prev.get("syncedBy"))
+        owners.update(_pending_chunk_owners.get(base_id,set()))
         if synced_by_user_id is not None:
             owners.add(str(synced_by_user_id))
 
         digest = content_hash(doc['title'], doc['content'])
-        if prev and prev.get("contentHash") == digest and (
+        if prev and prev.get('syncComplete',1)==1 and base_id not in _pending_chunk_counts and prev.get("contentHash") == digest and (
             doc['source'] != 'gitlab' or (
                 prev.get("permissionVersion") == doc.get("permissionVersion")
                 and prev.get("permissionPath") == doc.get("permissionPath")
@@ -324,7 +326,8 @@ def ingest_documents(
         # 루프가 기존과 동일하게 딱 1개 행만 만든다.
         chunks = _chunk_text(doc['content'])
         chunk_count = len(chunks)
-        old_chunk_count = int(prev.get("chunkCount", 1)) if prev else 0
+        old_chunk_count = max(int(prev.get("chunkCount", 1)) if prev else 0,
+                              int(prev.get('pendingPreviousChunkCount',0)),_pending_chunk_counts.get(base_id,0))
         if old_chunk_count > chunk_count:
             # 재청크로 청크 수가 줄었다(문서가 짧아짐) — 남는 뒤쪽 청크 행은 아래에서 새
             # 청크들을 upsert한 "다음에" 지운다(먼저 지우면 임베딩이 도는 동안 검색 공백이
@@ -349,6 +352,8 @@ def ingest_documents(
                 "baseId": base_id,
                 "chunkIndex": i,
                 "chunkCount": chunk_count,
+                "syncComplete": 0,
+                "pendingPreviousChunkCount": old_chunk_count,
                 "title": doc['title'],
                 "source": doc['source'],
                 "author": doc['author'],
@@ -408,10 +413,16 @@ def ingest_documents(
               f"(변경 없음: {len(source_docs) - len(embedded_base_ids)}개).")
 
     if stale_ids_to_delete:
-        try:
-            vectorstore.delete(ids=stale_ids_to_delete)
-        except Exception as e:
-            print(f"오래된 청크 정리 실패: {e}")
+        vectorstore.delete(ids=stale_ids_to_delete)
+
+    if docs_to_embed:
+        # One SQLite transaction marks all new chunks complete only after every
+        # batch and stale-sibling cleanup succeeded. Killed jobs remain retryable.
+        vectorstore._collection.update(ids=ids_to_embed,metadatas=[
+            {**document.metadata,'syncComplete':1,'pendingPreviousChunkCount':0}
+            for document in docs_to_embed])
+        for base_id in embedded_base_ids:
+            _pending_chunk_counts.pop(base_id,None);_pending_chunk_owners.pop(base_id,None)
 
     # 청크 행 수가 아니라 "실제로 임베딩한 문서 수" — sync-status의 lastCount가 사용자에게
     # "N개 문서 동기화"로 보이므로, 청크 행 수를 반환하면 큰 파일 하나가 "5개 문서 동기화"처럼
@@ -529,17 +540,25 @@ PROVIDER_SOURCES = {
 def _known_documents(source: str, user_id: Optional[int]) -> dict[str, str]:
     """이 사용자가 이 소스로 이미 가져와둔 문서들의 {id: sourceUpdatedAt}.
     커넥터는 이걸 보고 "원본이 그대로면 본문을 다시 받지 않는다"를 판단한다."""
-    if user_id is None:
-        return {}
+    global _pending_chunk_counts,_pending_chunk_owners
+    _pending_chunk_counts={};_pending_chunk_owners={}
     try:
         got = get_vectorstore()._collection.get(where={"source": source}, include=["metadatas"])
-    except Exception as e:
-        print(f"기존 문서 목록 조회 실패(전체 수집으로 진행): {e}")
-        return {}
+    except Exception:
+        raise RuntimeError('Existing index metadata unavailable; retry later.') from None
 
     marker = str(user_id)
     known = {}
+    owner_hints={}
     for meta in got.get("metadatas", []) or []:
+        if meta:
+            hint_id=meta.get('baseId') or meta.get('id','')
+            if hint_id:owner_hints.setdefault(hint_id,set()).update(synced_by_set(meta.get('syncedBy')))
+        if meta and meta.get('syncComplete',1)==0:
+            pending_id=meta.get('baseId') or meta.get('id','')
+            if pending_id:
+                _pending_chunk_counts[pending_id]=max(_pending_chunk_counts.get(pending_id,0),
+                    int(meta.get('chunkCount',1)),int(meta.get('pendingPreviousChunkCount',0)))
         if source == "gitlab" and (meta or {}).get("permissionVersion") != 1:
             continue  # Re-fetch legacy project-only ACL documents after upgrade.
         if not meta or marker not in synced_by_set(meta.get("syncedBy")):
@@ -552,6 +571,9 @@ def _known_documents(source: str, user_id: Optional[int]) -> dict[str, str]:
         if not base_id:
             continue
         known[base_id] = meta.get("sourceUpdatedAt", "") or ""
+    for base_id in known:
+        if base_id in _pending_chunk_counts:known[base_id]=''
+    _pending_chunk_owners={base_id:owner_hints.get(base_id,set()) for base_id in _pending_chunk_counts}
     return known
 
 
@@ -567,33 +589,30 @@ def _prune_missing_documents(missing_base_ids: list[str], user_id: int) -> int:
         return 0
 
     vectorstore = get_vectorstore()
-    existing = _load_existing_metadata(vectorstore, missing_base_ids)  # chunk-0 대표 조회
-    to_delete = []
-    update_ids, update_metas = [], []
-
-    for base_id, meta in existing.items():
-        owners = synced_by_set(meta.get("syncedBy"))
-        owners.discard(str(user_id))
-        chunk_count = int(meta.get("chunkCount", 1))
-        sibling_ids = [base_id if i == 0 else f"{base_id}::chunk-{i}" for i in range(chunk_count)]
-        if owners:
-            new_synced = synced_by_str(owners)
-            for i, sib_id in enumerate(sibling_ids):
-                update_ids.append(sib_id)
-                update_metas.append({**meta, "id": sib_id, "chunkIndex": i, "syncedBy": new_synced})
-        else:
-            to_delete.extend(sibling_ids)
-
-    try:
-        if update_ids:
-            vectorstore._collection.update(ids=update_ids, metadatas=update_metas)
-        if to_delete:
-            vectorstore.delete(ids=to_delete)
-    except Exception as e:
-        print(f"사라진 문서 정리 실패: {e}")
-        return 0
-
-    return len(missing_base_ids)
+    update_ids,update_metas,to_delete=[],[],[]
+    affected=0
+    for base_id in missing_base_ids:
+        got=vectorstore._collection.get(where={'baseId':base_id},include=['metadatas'])
+        actual=dict(zip(got.get('ids',[]),got.get('metadatas',[])))
+        base=vectorstore._collection.get(ids=[base_id],include=['metadatas'])
+        actual.update(zip(base.get('ids',[]),base.get('metadatas',[])))
+        legacy=actual.get(base_id,{}) or {}
+        if legacy and not legacy.get('baseId'):
+            count=int(legacy.get('chunkCount',1))
+            siblings=vectorstore._collection.get(ids=[base_id if i==0 else f'{base_id}::chunk-{i}' for i in range(count)],include=['metadatas'])
+            actual.update(zip(siblings.get('ids',[]),siblings.get('metadatas',[])))
+        changed=False
+        for identifier,meta in actual.items():
+            owners=synced_by_set((meta or {}).get('syncedBy'))
+            if str(user_id) not in owners:continue
+            changed=True;owners.discard(str(user_id))
+            if owners:
+                update_ids.append(identifier);update_metas.append({**meta,'syncedBy':synced_by_str(owners)})
+            else:to_delete.append(identifier)
+        affected+=int(changed)
+    if update_ids or to_delete:
+        vectorstore._collection.update(ids=update_ids,metadatas=update_metas,delete_ids=to_delete)
+    return affected
 
 
 def remove_user_documents(provider: str, user_id: int) -> int:
@@ -634,16 +653,14 @@ _sync_slots = threading.BoundedSemaphore(MAX_CONCURRENT_SYNCS)
 
 
 def sync_documents_for_user(provider: str, access_token: str, user_id: Optional[int] = None) -> int:
-    if user_id is not None:
-        _set_sync_status(user_id, provider, status="running", phase="queued", done=None, total=None)
-    with _sync_slots:
-        return _sync_documents_for_user(provider, access_token, user_id)
+    from sync_supervisor import sync_user
+    return sync_user(provider, access_token, user_id, status_callback=_set_sync_status)
 
 
 def _sync_documents_for_user(provider: str, access_token: str, user_id: Optional[int] = None) -> int:
     """계정을 연동한 사람 본인의 access token으로, 그 사람이 실제 접근 가능한 문서 전체를
-    가져와 Vector DB에 반영한다. API 서버와 같은 프로세스 안에서 바로 실행되므로, 오프라인
-    스크립트와 달리 서버 재시작 없이 바로 검색에 반영된다.
+    가져와 Vector DB에 반영한다. 감독되는 작업 프로세스에서 같은 영구 DB를 사용하므로,
+    서버 재시작 없이 바로 검색에 반영된다. 상태는 부모 API 프로세스에 중계된다.
 
     증분 방식이다 — 목록 조회는 매번 하지만(사라진 문서를 알아내야 하므로) 본문을 다시 받아와
     임베딩하는 건 원본이 실제로 바뀐 문서뿐이다. 반환값은 **새로 임베딩한 문서 수**.
