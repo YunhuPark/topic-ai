@@ -79,6 +79,8 @@ def _fetch_google(credentials, file_id, mode):
                     raise DocumentTransportError('Sheet download failed.')
                 try:
                     text = collect_sheet_text(file_id, request_json)
+                except DocumentDownloadError:
+                    raise
                 except SheetBudgetError:
                     raise DocumentDownloadError('Sheet processing budget exceeded.') from None
                 except (ValueError, KeyError, TypeError):
