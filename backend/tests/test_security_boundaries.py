@@ -4,7 +4,7 @@ import pytest
 
 def google_login(auth, db, email, subject):
     from unittest.mock import patch
-    exchange = types.SimpleNamespace(ok=True, json=lambda: {"access_token": "test-access"})
+    exchange = types.SimpleNamespace(status_code=200, ok=True, json=lambda: {"access_token": "test-access"})
     identity = types.SimpleNamespace(status_code=200, json=lambda: {
         "email": email, "sub": subject, "email_verified": True,
     })
@@ -113,7 +113,7 @@ def test_kakao_subject_stays_bound_after_email_is_provided(app_modules):
 ])
 def test_google_rejects_unverified_or_missing_subject(app_modules, monkeypatch, claims):
     _, auth, db, _ = app_modules
-    monkeypatch.setattr(auth.http_requests, "post", lambda *a, **k: types.SimpleNamespace(ok=True, json=lambda: {"access_token": "test"}))
+    monkeypatch.setattr(auth.http_requests, "post", lambda *a, **k: types.SimpleNamespace(status_code=200, ok=True, json=lambda: {"access_token": "test"}))
     monkeypatch.setattr(auth.http_requests, "get", lambda *a, **k: types.SimpleNamespace(status_code=200, json=lambda: claims))
     assert auth.complete_google_login("code", db.create_oauth_state(0, "google_login"))["ok"] is False
 
