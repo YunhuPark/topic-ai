@@ -11,6 +11,7 @@ search_history / action_items: 브라우저 localStorage가 아니라 계정(use
 import os
 import secrets
 import sqlite3
+import time
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
@@ -105,6 +106,14 @@ def init_db():
                 UNIQUE(provider, user_id)
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS login_attempts (
+                bucket INTEGER PRIMARY KEY CHECK(bucket >= 0),
+                attempts INTEGER NOT NULL CHECK(attempts > 0),
+                expires_at REAL NOT NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS login_attempts_expiry ON login_attempts(expires_at)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS linked_accounts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -317,6 +326,53 @@ def init_db():
             "ON workspace_authors(name, team_id) WHERE team_id IS NOT NULL"
         )
 
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def reserve_login_attempt(user_id: int, max_attempts: int, seconds: int) -> Optional[float]:
+    """Atomically admit before bcrypt; unknown identities share bucket0, never email keys.
+
+    The fifth admission starts its cooldown. Work interrupted after admission is
+    conservatively counted; successful authentication clears only its own bucket.
+    No write transaction is held while verifying a password.
+    """
+    if type(user_id) is not int or user_id < 0 or max_attempts < 1 or seconds < 1:
+        raise ValueError("Invalid login admission policy")
+    conn = get_connection()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        now = time.time()
+        conn.execute(
+            "DELETE FROM login_attempts WHERE expires_at <= ? OR "
+            "(bucket != 0 AND NOT EXISTS (SELECT 1 FROM users WHERE id = login_attempts.bucket))",
+            (now,),
+        )
+        # Keep cardinality tied to existing users even for internal direct callers.
+        if user_id and not conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
+            conn.commit()
+            return float(seconds)
+        row = conn.execute("SELECT attempts, expires_at FROM login_attempts WHERE bucket = ?", (user_id,)).fetchone()
+        if row and row["attempts"] >= max_attempts:
+            conn.commit()
+            return max(0.0, row["expires_at"] - now)
+        attempts = row["attempts"] + 1 if row else 1
+        conn.execute(
+            "INSERT INTO login_attempts(bucket, attempts, expires_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(bucket) DO UPDATE SET attempts=excluded.attempts, expires_at=excluded.expires_at",
+            (user_id, attempts, now + seconds),
+        )
+        conn.commit()
+        return None
+    finally:
+        conn.close()
+
+
+def clear_login_attempts(user_id: int) -> None:
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM login_attempts WHERE bucket = ?", (user_id,))
         conn.commit()
     finally:
         conn.close()

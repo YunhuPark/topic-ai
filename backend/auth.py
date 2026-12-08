@@ -8,7 +8,6 @@ import base64
 import os
 import re
 import threading
-import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -34,11 +33,10 @@ if not JWT_SECRET:
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRES_DAYS = 7
 
-# 로그인 무차별 대입 방어 — 같은 이메일에 대해 연속 실패가 쌓이면 잠시 잠근다.
+# 로그인 방어 — SQLite에서 기존 사용자별/미등록 공통 시도를 해시 검증 전에 원자적으로 예약한다.
 LOGIN_MAX_ATTEMPTS = 5
 LOGIN_LOCKOUT_SECONDS = 300
-_login_attempts: dict[str, tuple[int, float]] = {}
-_login_attempts_lock = threading.Lock()
+LOGIN_FAILURE_MESSAGE = "이메일 또는 비밀번호가 올바르지 않거나 로그인 시도가 너무 많습니다. 잠시 후 다시 시도해 주세요."
 GOOGLE_USERINFO_URL = "https://www.googleapis.com/oauth2/v3/userinfo"
 
 GITLAB_URL = os.getenv("GITLAB_URL", "https://gitlab.com").rstrip("/")
@@ -411,30 +409,8 @@ def complete_kakao_login(code: str, state: str) -> dict:
     return {"ok": True, "token": _issue_token(user_id, final_email), "email": final_email}
 
 
-def _check_login_lockout(email: str) -> None:
-    with _login_attempts_lock:
-        attempts, locked_until = _login_attempts.get(email, (0, 0.0))
-        if locked_until > time.time():
-            remaining = int(locked_until - time.time())
-            raise AuthError(f"로그인 시도가 너무 많습니다. {remaining}초 후에 다시 시도해 주세요.")
-
-
-def _record_login_failure(email: str) -> None:
-    with _login_attempts_lock:
-        attempts, _ = _login_attempts.get(email, (0, 0.0))
-        attempts += 1
-        locked_until = time.time() + LOGIN_LOCKOUT_SECONDS if attempts >= LOGIN_MAX_ATTEMPTS else 0.0
-        _login_attempts[email] = (0 if locked_until else attempts, locked_until)
-
-
-def _clear_login_failures(email: str) -> None:
-    with _login_attempts_lock:
-        _login_attempts.pop(email, None)
-
-
 def login(email: str, password: str) -> tuple[str, str]:
     email = email.strip().lower()
-    _check_login_lockout(email)
 
     conn = get_connection()
     try:
@@ -444,11 +420,16 @@ def login(email: str, password: str) -> tuple[str, str]:
     finally:
         conn.close()
 
-    if not row or not bcrypt.checkpw(password.encode("utf-8"), row["password_hash"].encode("utf-8")):
-        _record_login_failure(email)
-        raise AuthError("이메일 또는 비밀번호가 올바르지 않습니다.")
-
-    _clear_login_failures(email)
+    bucket = row["id"] if row else 0
+    if db.reserve_login_attempt(bucket, LOGIN_MAX_ATTEMPTS, LOGIN_LOCKOUT_SECONDS) is not None:
+        raise AuthError(LOGIN_FAILURE_MESSAGE)
+    try:
+        valid = bool(row) and bcrypt.checkpw(password.encode("utf-8"), row["password_hash"].encode("utf-8"))
+    except ValueError:
+        valid = False
+    if not valid:
+        raise AuthError(LOGIN_FAILURE_MESSAGE)
+    db.clear_login_attempts(bucket)
     return _issue_token(row["id"], email), email
 
 
