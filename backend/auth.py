@@ -286,15 +286,15 @@ def complete_google_login(code: str, state: str) -> dict:
             "redirect_uri": GOOGLE_LOGIN_REDIRECT_URI,
             "grant_type": "authorization_code",
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     access_token = token_data.get("access_token")
     if not access_token:
         return {"ok": False, "error": token_data.get("error_description", "Google 로그인에 실패했습니다.")}
 
     resp = http_requests.get(
-        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10
+        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10, allow_redirects=False
     )
     if resp.status_code != 200:
         return {"ok": False, "error": "Google 사용자 정보를 가져오지 못했습니다."}
@@ -378,9 +378,9 @@ def complete_kakao_login(code: str, state: str) -> dict:
         "https://kauth.kakao.com/oauth/token",
         headers={"Content-Type": "application/x-www-form-urlencoded"},
         data=token_req_data,
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     access_token = token_data.get("access_token")
     if not access_token:
         return {"ok": False, "error": token_data.get("error_description", "카카오 로그인에 실패했습니다.")}
@@ -388,7 +388,7 @@ def complete_kakao_login(code: str, state: str) -> dict:
     resp = http_requests.get(
         "https://kapi.kakao.com/v2/user/me",
         headers={"Authorization": f"Bearer {access_token}"},
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
     if resp.status_code != 200:
         return {"ok": False, "error": "카카오 사용자 정보를 가져오지 못했습니다."}
@@ -526,9 +526,9 @@ def refresh_google_access_token(refresh_token: str) -> str:
             "refresh_token": refresh_token,
             "grant_type": "refresh_token",
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    data = resp.json() if resp.ok else {}
+    data = resp.json() if resp.status_code == 200 else {}
     access_token = data.get("access_token")
     if not access_token:
         raise AuthError("Google access token 갱신에 실패했습니다. 다시 연결해 주세요.")
@@ -558,9 +558,9 @@ def complete_google_link(code: str, state: str) -> dict:
             "redirect_uri": GOOGLE_OAUTH_REDIRECT_URI,
             "grant_type": "authorization_code",
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     access_token = token_data.get("access_token")
     refresh_token = token_data.get("refresh_token")
     if not access_token:
@@ -578,7 +578,7 @@ def complete_google_link(code: str, state: str) -> dict:
         refresh_token = existing
 
     resp = http_requests.get(
-        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10
+        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10, allow_redirects=False
     )
     if resp.status_code != 200:
         return {"ok": False, "error": "Google 사용자 정보를 가져오지 못했습니다."}
@@ -632,9 +632,9 @@ def complete_oauth_link(provider: str, code: str, state: str) -> dict:
             "redirect_uri": config["redirect_uri"],
             "grant_type": "authorization_code",
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     access_token = token_data.get("access_token")
     if not access_token:
         return {"ok": False, "error": token_data.get("error_description", f"{provider} 토큰 발급에 실패했습니다.")}
@@ -642,9 +642,9 @@ def complete_oauth_link(provider: str, code: str, state: str) -> dict:
     user_resp = http_requests.get(
         config["user_url"],
         headers={"Authorization": f"Bearer {access_token}", **config["extra_headers"]},
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    if not user_resp.ok:
+    if user_resp.status_code != 200:
         return {"ok": False, "error": f"{provider} 사용자 정보를 가져오지 못했습니다."}
 
     login = user_resp.json().get(config["login_field"])
@@ -691,9 +691,9 @@ def refresh_provider_access_token(user_id: int, provider: str) -> Optional[str]:
                 "grant_type": "refresh_token",
                 "redirect_uri": config["redirect_uri"],
             },
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
-        data = resp.json() if resp.ok else {}
+        data = resp.json() if resp.status_code == 200 else {}
     except (http_requests.RequestException, ValueError) as e:
         print(f"{provider} 토큰 갱신 실패: {e}")
         return None
@@ -751,9 +751,9 @@ def complete_slack_link(code: str, state: str) -> dict:
             "code": code,
             "redirect_uri": SLACK_OAUTH_REDIRECT_URI,
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     if not token_data.get("ok"):
         return {"ok": False, "error": token_data.get("error", "Slack 토큰 발급에 실패했습니다.")}
 
@@ -771,9 +771,9 @@ def complete_slack_link(code: str, state: str) -> dict:
                 "https://slack.com/api/users.info",
                 headers={"Authorization": f"Bearer {bot_token}"},
                 params={"user": slack_user_id},
-                timeout=10,
+                timeout=10, allow_redirects=False,
             )
-            info_data = info_resp.json()
+            info_data = info_resp.json() if info_resp.status_code == 200 else {}
             if info_data.get("ok"):
                 profile = info_data.get("user", {})
                 display_name = profile.get("real_name") or profile.get("name") or slack_user_id
@@ -832,9 +832,9 @@ def complete_notion_link(code: str, state: str) -> dict:
             "code": code,
             "redirect_uri": NOTION_OAUTH_REDIRECT_URI,
         },
-        timeout=10,
+        timeout=10, allow_redirects=False,
     )
-    token_data = token_resp.json() if token_resp.ok else {}
+    token_data = token_resp.json() if token_resp.status_code == 200 else {}
     access_token = token_data.get("access_token")
     if not access_token:
         return {"ok": False, "error": token_data.get("message", "Notion 토큰 발급에 실패했습니다.")}
