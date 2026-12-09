@@ -264,7 +264,7 @@ def _list_repo_tree(owner: str, repo: str, default_branch: str, headers: dict) -
             return []  # 커밋이 없는 빈 저장소
         raise
     if resp.get("truncated"):
-        print(f"'{owner}/{repo}' 파일 트리가 너무 커서 GitHub API가 일부만 내려줬습니다.")
+        raise RuntimeError("GitHub returned a truncated file tree; deletion cannot be determined")
     return [
         item for item in resp.get("tree", [])
         if item.get("type") == "blob" and not _is_vendored_path(item.get("path", ""))
@@ -338,6 +338,13 @@ def _fetch_repo_documents(
     # 저장소 파일 전체 — README뿐 아니라 실제 소스 코드/설정도 검색 대상이 돼야 한다는 요구.
     default_branch = repo_meta.get("default_branch", "main")
     tree = _list_repo_tree(owner, repo, default_branch, headers)
+    # The fetch budget is not evidence of deletion. Retain known files whose
+    # existence was confirmed by the complete tree, even outside this cycle's
+    # fetch window. Truly absent files remain eligible for normal pruning.
+    seen_ids.update(
+        doc_id for item in tree
+        if (doc_id := repo_file_document_id(owner, repo, item["path"])) in known
+    )
     if len(tree) > GITHUB_MAX_FILES_PER_REPO:
         print(f"'{owner}/{repo}' 파일이 {len(tree)}개라 상한({GITHUB_MAX_FILES_PER_REPO})까지만 색인합니다.")
         tree = tree[:GITHUB_MAX_FILES_PER_REPO]
