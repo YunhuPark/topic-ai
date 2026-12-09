@@ -24,6 +24,7 @@ from typing import Optional
 
 import requests
 from dotenv import load_dotenv
+from connectors.provider_http import request as provider_request
 
 load_dotenv()
 
@@ -65,7 +66,7 @@ def _request(method: str, path: str, headers: dict, **kwargs) -> requests.Respon
     url = f"{GITHUB_API_BASE}{path}" if path.startswith("/") else path
     max_attempts = 7
     for attempt in range(max_attempts):
-        resp = requests.request(method, url, headers=headers, timeout=30, **kwargs)
+        resp = provider_request(method, url, trusted_base=GITHUB_API_BASE, headers=headers, timeout=30, **kwargs)
         if resp.status_code == 403 and resp.headers.get("X-RateLimit-Remaining") == "0":
             reset_at = int(resp.headers.get("X-RateLimit-Reset", time.time() + 5))
             wait = max(reset_at - time.time(), 1)

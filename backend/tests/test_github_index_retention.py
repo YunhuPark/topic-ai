@@ -9,6 +9,7 @@ import pytest
 
 @pytest.fixture
 def connector(monkeypatch):
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
     monkeypatch.setitem(sys.modules, 'dotenv', types.SimpleNamespace(load_dotenv=lambda *a, **k: False))
     source = Path(__file__).parents[1] / 'connectors/github_connector.py'
     spec = importlib.util.spec_from_file_location('github_retention_fixture', source)

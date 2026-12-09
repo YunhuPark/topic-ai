@@ -25,6 +25,7 @@ from typing import Optional
 
 import requests
 from dotenv import load_dotenv
+from connectors.provider_http import request as provider_request
 
 load_dotenv()
 
@@ -64,7 +65,7 @@ def _request(method: str, path: str, headers: dict, **kwargs) -> requests.Respon
     """GitLab API 요청 공통 래퍼. rate limit(429)이면 Retry-After만큼 기다렸다 재시도."""
     url = f"{_api_base()}{path}" if path.startswith("/") else path
     for attempt in range(3):
-        resp = requests.request(method, url, headers=headers, timeout=30, **kwargs)
+        resp = provider_request(method, url, trusted_base=_api_base(), headers=headers, timeout=30, **kwargs)
         if resp.status_code == 429:
             wait = float(resp.headers.get("Retry-After", "1"))
             time.sleep(wait)
