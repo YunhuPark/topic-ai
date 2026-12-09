@@ -116,7 +116,8 @@ class AuthorizeUrlResponse(BaseModel):
 
 class SyncStatusItem(BaseModel):
     provider: str
-    status: str  # "running" | "done" | "error"
+    status: str  # "running" | "done" | "error" | "held"
+    authentication: Optional[str] = None  # "token_refreshed" | "not_checked"
     startedAt: Optional[str] = None
     finishedAt: Optional[str] = None
     lastCount: Optional[int] = None

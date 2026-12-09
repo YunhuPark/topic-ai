@@ -275,6 +275,11 @@ def ingest_documents(
     if not source_docs:
         return 0
 
+    # Check the whole batch before any vector reads, writes or model requests.
+    from sync_policy import require_indexing_allowed
+    for doc in source_docs:
+        require_indexing_allowed(doc.get('source'))
+
     # API Key 검증 — ollama 백엔드는 OpenAI 키가 필요 없다
     if not llm_backend.is_ollama_backend():
         if not os.getenv("OPENAI_API_KEY") or os.getenv("OPENAI_API_KEY") == "your_openai_api_key_here":
@@ -475,6 +480,8 @@ def ingest_slack_documents():
 
 def ingest_gdrive_documents():
     """서비스 계정에 공유된 Google Docs를 읽어와 Vector DB에 적재합니다."""
+    from sync_policy import require_indexing_allowed
+    require_indexing_allowed('google')
     from connectors.gdrive_connector import fetch_gdrive_documents
 
     print("Google Drive 문서를 가져오는 중...")
@@ -667,6 +674,8 @@ def _sync_documents_for_user(provider: str, access_token: str, user_id: Optional
 
     user_id는 문서의 syncedBy(누가 가져온 문서인지)에 기록돼, 대시보드 통계 범위 제한과
     연동 해제 시 정리의 기준이 된다. user_id가 있으면 진행 상태도 함께 기록한다(get_sync_status)."""
+    from sync_policy import require_indexing_allowed
+    require_indexing_allowed(provider)
     fetcher = _get_user_fetchers().get(provider)
     if not fetcher:
         return 0
