@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 from process_tree import ProcessTree,enter_child_tree
+from sync_policy import IndexingHeld,SyncHeld
 
 SYNC_CYCLE_SECONDS=300
 _CYCLE_SLOT=threading.BoundedSemaphore(1)
@@ -30,6 +31,7 @@ def _account_worker(account,directory,ready,start):
     os.umask(0o077)
     target=Path(directory)
     result={'ok':False}
+    authentication='not_checked'
     try:
         with open(os.devnull,'w') as sink,contextlib.redirect_stdout(sink),contextlib.redirect_stderr(sink):
             import rag_pipeline
@@ -46,6 +48,7 @@ def _account_worker(account,directory,ready,start):
             rag_pipeline._set_sync_status=progress
             if provider=='google' and account.get('refresh_google'):
                 token=auth.refresh_google_access_token(token)
+                authentication='token_refreshed'
             try:
                 count=rag_pipeline._sync_documents_for_user(provider,token,user)
             except Exception as error:
@@ -54,6 +57,9 @@ def _account_worker(account,directory,ready,start):
                 if not refreshed:raise
                 count=rag_pipeline._sync_documents_for_user(provider,refreshed,user)
             result={'ok':True,'count':int(count)}
+    except IndexingHeld:
+        if account.get('provider')=='google':
+            result={'ok':True,'outcome':'indexing_held','authentication':authentication}
     except BaseException:
         pass
     _atomic_json(target/'result',result)
@@ -96,6 +102,11 @@ def run_account(account,*,deadline,status_callback=None):
             path=Path(directory)/'result'
             if process.exitcode!=0 or not path.exists():raise SyncBudgetError('Synchronization failed; retry later.')
             result=_small_json(path)
+            if result.get('ok') is True and result.get('outcome')=='indexing_held':
+                expected='token_refreshed' if account.get('refresh_google') else 'not_checked'
+                if account.get('provider')!='google' or result.get('authentication')!=expected:
+                    raise SyncBudgetError('Invalid sync worker result.')
+                return SyncHeld(authentication=expected)
             if not result.get('ok') or not isinstance(result.get('count'),int):raise SyncBudgetError('Synchronization failed; retry later.')
             return result['count']
         finally:
@@ -108,12 +119,15 @@ def _status(callback,account,**fields):
 
 
 def _execute(account,deadline,callback):
-    _status(callback,account,status='running',phase='queued',error=None,done=None,total=None,startedAt=datetime.now(timezone.utc).isoformat())
+    _status(callback,account,status='running',phase='queued',authentication=None,lastCount=None,error=None,done=None,total=None,startedAt=datetime.now(timezone.utc).isoformat())
     try:
         count=run_account(account,deadline=deadline,status_callback=callback)
     except Exception:
-        _status(callback,account,status='error',phase=None,error='Synchronization deferred or failed; retry later.',finishedAt=datetime.now(timezone.utc).isoformat())
+        _status(callback,account,status='error',phase=None,authentication=None,lastCount=None,error='Synchronization deferred or failed; retry later.',finishedAt=datetime.now(timezone.utc).isoformat())
         raise SyncBudgetError('Synchronization deferred or failed; retry later.') from None
+    if isinstance(count,SyncHeld):
+        _status(callback,account,status='held',phase='indexing_held',authentication=count.authentication,lastCount=None,done=None,total=None,error=None,finishedAt=datetime.now(timezone.utc).isoformat())
+        return None
     _status(callback,account,status='done',phase=None,lastCount=count,error=None,finishedAt=datetime.now(timezone.utc).isoformat())
     return count
 

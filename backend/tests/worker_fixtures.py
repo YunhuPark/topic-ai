@@ -89,3 +89,23 @@ def real_account_fixture(account,directory,ready,start):
     sys.modules['rag_pipeline']=rag;sys.modules['auth']=auth
     s._account_worker(account,directory,ready,start)
 
+
+def google_hold_account(account,directory,ready,start):
+    """Real worker + real pipeline entry; fake only remote refresh/startup."""
+    import ast
+    import types
+    from typing import Optional
+    import sync_supervisor as s
+    rag=types.ModuleType('rag_pipeline');auth=types.ModuleType('auth')
+    def forbidden(*args,**kwargs):raise AssertionError('Ingest must not be reached')
+    rag._get_user_fetchers=forbidden
+    rag.Optional=Optional
+    node=next(n for n in ast.parse((Path(__file__).parents[1]/'rag_pipeline.py').read_text(encoding='utf-8')).body if isinstance(n,ast.FunctionDef) and n.name=='_sync_documents_for_user')
+    exec(compile(ast.Module(body=[node],type_ignores=[]),'<real-pipeline-entry>','exec'),rag.__dict__)
+    def refresh(token):
+        if token=='bad-refresh':raise RuntimeError('synthetic invalid_grant')
+        return 'synthetic-refreshed'
+    auth.refresh_google_access_token=refresh
+    sys.modules['rag_pipeline']=rag;sys.modules['auth']=auth
+    s._account_worker(account,directory,ready,start)
+

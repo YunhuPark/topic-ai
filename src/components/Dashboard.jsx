@@ -3,6 +3,7 @@ import './Dashboard.css';
 import { sourceConfig } from '../data/mockData';
 import { countSearchesSince, getRecentSearches } from '../utils/searchHistory';
 import { apiFetch } from '../utils/apiClient';
+import { syncProgress } from '../utils/syncStatus';
 
 const SYNC_MESSAGES = {
   started: '동기화를 시작했어요. 문서 수가 곧 올라갑니다.',
@@ -14,18 +15,6 @@ const SYNC_MESSAGES = {
 const PROVIDER_LABELS = { google: 'Google Drive', github: 'GitHub', gitlab: 'GitLab', slack: 'Slack', notion: 'Notion' };
 
 // 소스 하나의 진행 상태 → 막대 모양(value: 0~100 또는 null=전체 개수를 아직 모름)과 오른쪽 문구
-function syncProgress(item) {
-  if (item.status === 'error') return { state: 'error', value: 100, text: '실패' };
-  if (item.status === 'done') {
-    return { state: 'done', value: 100, text: item.lastCount > 0 ? `${item.lastCount}개 가져옴` : '최신 상태' };
-  }
-  if (item.phase === 'embedding' && item.total) {
-    return { state: 'running', value: Math.round((item.done / item.total) * 100), text: `${item.done}/${item.total}` };
-  }
-  if (item.phase === 'queued') return { state: 'running', value: 0, text: '대기 중' };
-  return { state: 'running', value: null, text: '문서 확인 중' };
-}
-
 export default function Dashboard({ onSearchTopic, onSyncNow, onRefreshStats, linkedCount, stats, user }) {
   const [recentSearches, setRecentSearches] = useState([]);
   const [searchesThisWeek, setSearchesThisWeek] = useState(0);
@@ -152,7 +141,7 @@ export default function Dashboard({ onSearchTopic, onSyncNow, onRefreshStats, li
               className="dashboard__sync-button"
               onClick={handleSyncClick}
               disabled={syncing}
-              title="새 문서는 15분마다 자동 반영돼요. 지금 바로 가져오려면 누르세요."
+              title="연동된 소스를 확인합니다. Google 문서 색인은 보류됩니다."
             >
               {syncing ? '요청 중...' : '🔄 지금 동기화'}
             </button>

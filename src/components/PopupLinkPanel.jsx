@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import './GoogleLinkPanel.css';
 import { apiFetch, API_BASE } from '../utils/apiClient';
+import { isTerminalSyncStatus, syncProgress } from '../utils/syncStatus';
 
 // Slack은 OAuth redirect URL로 "localhost"를 유효하지 않다고 거부해서 백엔드 콜백을
 // 127.0.0.1로 등록했다 — 같은 로컬 서버지만 브라우저 입장에서는 다른 origin이라
@@ -56,7 +57,7 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
         const mine = data.items.find((item) => item.provider === provider);
         if (mine && !cancelled) {
           setSyncInfo(mine);
-          if (mine.status === 'done' || mine.status === 'error') return; // 폴링 종료
+          if (isTerminalSyncStatus(mine.status)) return; // 폴링 종료
         }
       } catch {
         // 상태 조회 실패는 조용히 무시하고 다음 틱에 재시도 — 진행 상태 표시는 부가 기능이라
@@ -180,6 +181,9 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
             {note.steps.map((step) => <li key={step}>{step}</li>)}
           </ol>
         </div>
+      )}
+      {syncInfo?.status === 'held' && (
+        <p className="google-link__hint">{syncProgress(syncInfo).text} — 기존 문서는 유지됩니다.</p>
       )}
       {justLinked && syncInfo?.status === 'done' && (
         <p className="google-link__hint">

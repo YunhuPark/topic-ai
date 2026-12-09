@@ -102,15 +102,15 @@ def test_real_sync_pipeline_prunes_only_after_complete_fetch(complete):
         if not complete:raise DriveListingError('incomplete')
         return [],{'gdrive-present'}
     namespace={'Optional':__import__('typing').Optional,'datetime':datetime.datetime,'timezone':datetime.timezone,'time':time,
-        '_get_user_fetchers':lambda:{'google':fetch},'PROVIDER_SOURCES':{'google':'gdrive'},'_set_sync_status':lambda *a,**k:None,
+        '_get_user_fetchers':lambda:{'github':fetch},'PROVIDER_SOURCES':{'github':'github'},'_set_sync_status':lambda *a,**k:None,
         '_known_documents':lambda *a:{'gdrive-present':'old','gdrive-missing':'old'},
         'ingest_documents':lambda *a,**k:calls.append('ingest') or 0,'_prune_missing_documents':lambda ids,uid:calls.append(ids) or 1}
     exec(compile(ast.Module(body=[node],type_ignores=[]),str(source),'exec'),namespace)
     if complete:
-        assert namespace['_sync_documents_for_user']('google','unused',1)==0
+        assert namespace['_sync_documents_for_user']('github','unused',1)==0
         assert calls==['ingest',['gdrive-missing']]
     else:
-        with pytest.raises(DriveListingError):namespace['_sync_documents_for_user']('google','unused',1)
+        with pytest.raises(DriveListingError):namespace['_sync_documents_for_user']('github','unused',1)
         assert calls==[]
 
 
