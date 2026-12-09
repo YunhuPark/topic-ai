@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 import requests
 from dotenv import load_dotenv
 from connectors.document_parser import extract_document
+from connectors.provider_http import request as provider_request
 
 load_dotenv()
 
@@ -63,7 +64,7 @@ def _request(method: str, path: str, headers: dict, **kwargs) -> dict:
     """
     url = f"{SLACK_API_BASE}/{path}"
     for attempt in range(3):
-        resp = requests.request(method, url, headers=headers, timeout=30, **kwargs)
+        resp = provider_request(method, url, trusted_base=SLACK_API_BASE, headers=headers, timeout=30, **kwargs)
         if resp.status_code == 429:
             wait = float(resp.headers.get("Retry-After", "1"))
             time.sleep(wait)
