@@ -26,4 +26,10 @@ def app_modules(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, "langchain_core", types.ModuleType("langchain_core"))
     monkeypatch.setitem(sys.modules, "langchain_core.documents", docs)
     main = importlib.import_module("main")
-    yield main, importlib.import_module("auth"), importlib.import_module("db"), rag
+    auth = importlib.import_module("auth")
+    # Run the real network worker logic in-process with synthetic HTTP in app
+    # tests. Its separate hard process deadline is covered by dedicated tests.
+    from google_link_worker import verify
+    monkeypatch.setattr(auth,'_run_google_verification',lambda payload:verify(payload,http=auth.http_requests))
+    yield main, auth, importlib.import_module("db"), rag
+    auth._google_link_store.close()

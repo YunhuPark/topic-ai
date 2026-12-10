@@ -11,8 +11,12 @@ class IndexingHeld(RuntimeError):
         super().__init__('Google indexing is held; existing documents are preserved.')
 
 
+def is_indexing_held(provider: str) -> bool:
+    return provider in ('google', 'gdrive')
+
+
 def require_indexing_allowed(provider: str) -> None:
-    if provider in ('google', 'gdrive'):
+    if is_indexing_held(provider):
         raise IndexingHeld()
 
 

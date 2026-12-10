@@ -4,7 +4,6 @@ import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 import sys
-import threading
 import time
 from types import SimpleNamespace
 from typing import Optional
@@ -122,23 +121,17 @@ def test_sync_status_api_preserves_hold_and_clears_old_count(app_modules, monkey
     assert item.status=='held' and item.authentication=='token_refreshed' and item.lastCount is None
 
 
-def test_real_oauth_callback_thread_reaches_hold_with_only_fixture_tokens(app_modules, monkeypatch):
-    import sync_supervisor as s
+def test_real_oauth_callback_verifies_without_scheduling_or_persisting(app_modules, monkeypatch):
+    import json
+    from urllib.parse import parse_qs,urlsplit
     main,auth,db,rag=app_modules
-    monkeypatch.setattr(s,'ACCOUNT_TARGET',google_hold_account)
     auth.signup('fixture@example.invalid','fixture-password-123')
-    state=db.create_oauth_state(1,'google')
-    exchange=SimpleNamespace(status_code=200,json=lambda:{'access_token':'synthetic','refresh_token':'synthetic'})
-    identity=SimpleNamespace(status_code=200,json=lambda:{'email':'fixture@example.invalid'})
-    monkeypatch.setattr(auth.http_requests,'post',lambda *a,**k:exchange)
-    monkeypatch.setattr(auth.http_requests,'get',lambda *a,**k:identity)
-    states=[];completed=threading.Event()
-    def status(*args,**fields):
-        states.append(fields)
-        if fields['status'] in ('held','done','error'):completed.set()
-    rag._set_sync_status=status
+    state=parse_qs(urlsplit(auth.get_google_authorize_url(1)).query)['state'][0]
+    def response(body):
+        return SimpleNamespace(status_code=200,iter_content=lambda **k:iter([json.dumps(body).encode()]),close=lambda:None)
+    monkeypatch.setattr(auth.http_requests,'post',lambda *a,**k:response({'access_token':'synthetic','refresh_token':'synthetic','scope':auth.GOOGLE_DRIVE_SCOPE}))
+    monkeypatch.setattr(auth.http_requests,'get',lambda url,**k:response({'files':[]} if url.endswith('/drive/v3/files') else {'email':'fixture@example.invalid','email_verified':True,'sub':'synthetic-subject'}))
+    monkeypatch.setattr(auth,'_sync_after_link_background',lambda *a:pytest.fail('callback must not schedule sync'))
     result=auth.complete_google_link('synthetic-code',state)
-    assert result['ok']
-    assert completed.wait(15)
-    assert states[-1]['status']=='held' and states[-1]['authentication']=='token_refreshed'
-    assert not any(row['status']=='done' for row in states)
+    assert result['ok'] and result['state']=='verified_pending_save'
+    assert db.get_linked_access_token(1,'google') is None

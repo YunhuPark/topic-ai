@@ -5,6 +5,7 @@ Phase 6b: 로그인한 계정에 Google 신원을 연결(link_google_account)해
 """
 
 import base64
+import hashlib
 import os
 import re
 import threading
@@ -19,6 +20,10 @@ from dotenv import load_dotenv
 
 import db
 from db import get_connection
+from google_link_flow import GoogleLinkStore
+from google_link_worker import run_verification as _run_google_verification
+
+_google_link_store = GoogleLinkStore()
 
 load_dotenv()
 
@@ -477,22 +482,16 @@ GOOGLE_DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly openid emai
 
 
 def get_google_authorize_url(user_id: int) -> str:
-    """Google도 GitHub/GitLab처럼 서버 사이드 Authorization Code 플로우로 전환했다 (예전엔
-    프론트가 Google Identity Services로 짧은 수명 access token만 받아써서, 세션이 끝나면
-    매번 "Drive 접근 다시 허용"을 눌러야 했고 서버 쪽 백그라운드 재동기화도 불가능했다).
-    access_type=offline + prompt=consent로 요청해야 refresh_token을 받을 수 있다 — refresh_token은
-    (재동의 없이는) 최초 연결 때 한 번만 내려오므로 매번 강제로 동의 화면을 다시 띄운다."""
+    """Start a RAM-only, PKCE-protected verification; do not change a link."""
     client_id, _ = _google_oauth_config()
-    state = db.create_oauth_state(user_id, "google")
-    params = urllib.parse.urlencode({
-        "client_id": client_id,
-        "redirect_uri": GOOGLE_OAUTH_REDIRECT_URI,
-        "response_type": "code",
-        "scope": GOOGLE_DRIVE_SCOPE,
-        "access_type": "offline",
-        "prompt": "consent",
-        "state": state,
-    })
+    try:
+        state,verifier=_google_link_store.begin(user_id,db.get_google_link_snapshot(user_id))
+    except ValueError:
+        raise AuthError("인증 요청이 많습니다. 잠시 후 다시 시도해 주세요.") from None
+    challenge=base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
+    params=urllib.parse.urlencode({'client_id':client_id,'redirect_uri':GOOGLE_OAUTH_REDIRECT_URI,
+        'response_type':'code','scope':GOOGLE_DRIVE_SCOPE,'access_type':'offline','prompt':'consent',
+        'state':state,'code_challenge':challenge,'code_challenge_method':'S256'})
     return f"https://accounts.google.com/o/oauth2/v2/auth?{params}"
 
 
@@ -516,61 +515,48 @@ def refresh_google_access_token(refresh_token: str) -> str:
     return access_token
 
 
+GOOGLE_VERIFY_ERROR = "Google 인증을 검증하지 못했습니다. 기존 연결은 변경하지 않았습니다. 다시 시도해 주세요."
+
+
 def complete_google_link(code: str, state: str) -> dict:
-    """콜백에서 code+state를 받아 계정을 연결한다. refresh_token을 linked_accounts.access_token에
-    저장해두고(이름은 access_token이지만 실제로는 갱신용 refresh_token — GitHub/GitLab의 "오래 유지되는
-    토큰을 서버에 저장" 패턴과 같은 컬럼을 재사용), 검색/자동 재동기화 때마다 그걸로 진짜 access_token을
-    새로 발급받아 쓴다."""
-    pending = db.consume_oauth_state(state)
-    if not pending or pending["provider"] != "google":
-        return {"ok": False, "error": "유효하지 않거나 만료된 연결 요청입니다."}
-
+    """Validate new credentials in RAM. Only confirm_google_link can persist."""
+    attempt=None
     try:
-        client_id, client_secret = _google_oauth_config()
-    except AuthError as e:
-        return {"ok": False, "error": str(e)}
+        if not isinstance(state,str) or len(state)>128 or not isinstance(code,str) or not 1<=len(code)<=4096:
+            raise ValueError('Invalid callback')
+        attempt=_google_link_store.consume_state(state)
+        import sync_policy
+        if not sync_policy.is_indexing_held('google'):raise ValueError('Indexing hold is required')
+        client_id,client_secret=_google_oauth_config()
+        validated=_run_google_verification({'client_id':client_id,'client_secret':client_secret,
+            'code':code,'code_verifier':attempt.verifier,'redirect_uri':GOOGLE_OAUTH_REDIRECT_URI,
+            'expected_email':attempt.snapshot['email']})
+        email=validated['email'];refresh=validated['refresh_token']
+        ticket=_google_link_store.stage(state,attempt,email,refresh)
+        return {'ok':True,'state':'verified_pending_save','login':email,'verificationId':ticket,
+                'expiresIn':_google_link_store.candidate_ttl,'indexingHeld':True}
+    except Exception:
+        return {'ok':False,'error':GOOGLE_VERIFY_ERROR}
+    finally:
+        if attempt is not None:_google_link_store.discard_state(state)
 
-    token_resp = http_requests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "redirect_uri": GOOGLE_OAUTH_REDIRECT_URI,
-            "grant_type": "authorization_code",
-        },
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    access_token = token_data.get("access_token")
-    refresh_token = token_data.get("refresh_token")
-    if not access_token:
-        return {"ok": False, "error": token_data.get("error_description", "Google 토큰 발급에 실패했습니다.")}
-    if not refresh_token:
-        # 이미 한 번 연결한 적 있는 계정이 재동의 화면에서 다시 "허용"만 누르고 실제로는 새
-        # refresh_token을 못 받는 경우가 드물게 있다 (prompt=consent를 강제해도 Google 쪽 캐시로
-        # 인해 발생 가능) — 기존에 저장된 refresh_token이 있으면 그걸 계속 쓰고, 없으면 실패 처리.
-        existing = db.get_linked_access_token(pending["user_id"], "google")
-        if not existing:
-            return {
-                "ok": False,
-                "error": "Google이 refresh token을 내려주지 않았습니다. Google 계정 설정에서 이 앱의 연결을 해제한 뒤 다시 시도해 주세요.",
-            }
-        refresh_token = existing
 
-    resp = http_requests.get(
-        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10, allow_redirects=False
-    )
-    if resp.status_code != 200:
-        return {"ok": False, "error": "Google 사용자 정보를 가져오지 못했습니다."}
-    info = resp.json()
-    email = info.get("email")
-    if not email:
-        return {"ok": False, "error": "Google 계정에서 이메일을 가져오지 못했습니다."}
+def confirm_google_link(user_id: int, verification_id: str) -> dict:
+    """Explicit authenticated save; never run sync or fall back to an old token."""
+    try:
+        import sync_policy
+        candidate=_google_link_store.take(verification_id,user_id)
+        if not sync_policy.is_indexing_held('google'):raise ValueError('Indexing hold is required')
+        if not db.save_verified_google_link(user_id,candidate.email,candidate.refresh_token,candidate.snapshot):
+            raise ValueError('Google connection changed during verification')
+        return {'ok':True,'state':'saved','login':candidate.email,'indexingHeld':True}
+    except Exception:
+        raise AuthError("검증 요청이 만료되었거나 연결이 변경되어 저장하지 못했습니다. 다시 인증해 주세요.") from None
 
-    db.link_account(pending["user_id"], "google", email, access_token=refresh_token)
-    _sync_after_link_background("google", refresh_token, pending["user_id"])
-    return {"ok": True, "login": email, "synced": None}
+
+def cancel_google_link(user_id: int, verification_id: str) -> dict:
+    _google_link_store.cancel(verification_id,user_id)
+    return {'ok':True}
 
 
 def get_oauth_authorize_url(provider: str, user_id: int) -> str:
