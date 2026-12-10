@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import './GoogleLinkPanel.css';
 import { apiFetch, API_BASE } from '../utils/apiClient';
 import { isTerminalSyncStatus, syncProgress } from '../utils/syncStatus';
+import { isExpectedLinkMessage, verifiedGoogleLink, googleVerificationRequest } from '../utils/googleLinkVerification';
 
 // Slack은 OAuth redirect URL로 "localhost"를 유효하지 않다고 거부해서 백엔드 콜백을
 // 127.0.0.1로 등록했다 — 같은 로컬 서버지만 브라우저 입장에서는 다른 origin이라
@@ -21,6 +22,17 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
   const [justLinked, setJustLinked] = useState(false);
   const [unlinking, setUnlinking] = useState(false);
   const [syncInfo, setSyncInfo] = useState(null); // { status, lastCount, error } | null
+  const [pendingVerification, setPendingVerification] = useState(null);
+  const [verificationBusy, setVerificationBusy] = useState(false);
+
+  useEffect(() => {
+    if (!pendingVerification) return undefined;
+    const timer = setTimeout(() => {
+      setPendingVerification(null);
+      setError('인증 검증이 만료되었습니다. 기존 연결은 유지됩니다. 다시 인증해 주세요.');
+    }, Math.max(0, pendingVerification.deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [pendingVerification]);
 
   // 언마운트(사이드바 접기 등) 시 정리하기 위해 보관 — 예전엔 인터벌/리스너가 남아
   // "연결 중..."에 갇히거나 리스너가 새는 경우가 있었다.
@@ -96,14 +108,19 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
 
         const handleMessage = (event) => {
           // 콜백 페이지는 우리 백엔드가 직접 그려서 보내므로, 발신 origin이 그 목록에 있어야 한다.
-          if (!TRUSTED_CALLBACK_ORIGINS.includes(event.origin)) return;
-          if (event.data?.provider !== provider) return;
+          if (!isExpectedLinkMessage(event, popup, provider, TRUSTED_CALLBACK_ORIGINS)) return;
           settled = true;
           cleanup();
           if (event.data.ok) {
-            setJustLinked(true);
-            onLinked(event.data.login);
-            resolve();
+            try {
+              if (provider === 'google') {
+                setPendingVerification(verifiedGoogleLink(event.data));
+              } else {
+                setJustLinked(true);
+                onLinked(event.data.login);
+              }
+              resolve();
+            } catch (err) { reject(err); }
           } else {
             reject(new Error(event.data.error || `${displayName} 연결에 실패했습니다.`));
           }
@@ -125,6 +142,27 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleVerification = async (action) => {
+    setVerificationBusy(true);
+    setError('');
+    try {
+      const request = googleVerificationRequest(action, pendingVerification);
+      const result = await apiFetch(request.path, request.options);
+      if (action === 'confirm') {
+        if (!result?.ok || result.state !== 'saved' || result.indexingHeld !== true) {
+          throw new Error('저장 결과를 확인하지 못했습니다. 연결 상태를 다시 확인해 주세요.');
+        }
+        setSyncInfo({ status: 'held', authentication: 'token_refreshed' });
+        setJustLinked(true);
+        onLinked(result.login);
+      }
+      setPendingVerification(null);
+      setError('');
+    } catch (err) {
+      setError(err.message);
+    } finally { setVerificationBusy(false); }
   };
 
   const handleUnlink = async () => {
@@ -159,7 +197,7 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
           자동 동기화가 계속 실패하고 있어요: {syncInfo.error} — 위 버튼으로 다시 연결해주세요.
         </p>
       )}
-      <button className="google-link__button" onClick={handleClick} disabled={loading || unlinking}>
+      <button className="google-link__button" onClick={handleClick} disabled={loading || unlinking || !!pendingVerification || verificationBusy}>
         {loading && <span className="google-link__button-spinner" />}
         {loading ? '연결 중...' : linkedLogin ? `🔄 ${displayName} 다시 연결` : `${icon} ${displayName} 연결`}
       </button>
@@ -167,13 +205,25 @@ export default function PopupLinkPanel({ provider, displayName, icon, linkedLogi
         <button
           className="google-link__button google-link__button--secondary"
           onClick={handleUnlink}
-          disabled={loading || unlinking}
+          disabled={loading || unlinking || !!pendingVerification || verificationBusy}
         >
           {unlinking ? '해제 중...' : '연동 해제'}
         </button>
       )}
       {/* 연동 전후 상관없이 항상 보여야 하는 소스별 고정 안내(예: Notion의 개별 공유 필요
           안내) — 동기화 진행 상황 안내와 달리 justLinked 상태에 묶이지 않는다. */}
+      {pendingVerification && (
+        <div className="google-link__hint" role="status">
+          <p className="google-link__hint-title">인증 검증 완료 · 아직 저장하지 않았습니다</p>
+          <p>{pendingVerification.login} — 3분 안에 저장 여부를 선택해 주세요. 저장해도 Google 문서 색인은 보류됩니다.</p>
+          <button className="google-link__button" disabled={verificationBusy} onClick={() => handleVerification('confirm')}>
+            검증한 연결 저장
+          </button>
+          <button className="google-link__button google-link__button--secondary" disabled={verificationBusy} onClick={() => handleVerification('cancel')}>
+            저장하지 않고 취소
+          </button>
+        </div>
+      )}
       {note && (
         <div className="google-link__hint">
           {note.title && <p className="google-link__hint-title">{note.title}</p>}

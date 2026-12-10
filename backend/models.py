@@ -1,5 +1,9 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
+
+class GoogleLinkVerificationRequest(BaseModel):
+    verificationId: str = Field(min_length=43, max_length=128, pattern=r'^[A-Za-z0-9_-]+$')
+
 
 class Document(BaseModel):
     id: str

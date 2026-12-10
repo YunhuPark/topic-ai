@@ -11,6 +11,7 @@ import html
 import json
 import os
 import re
+import secrets
 import threading
 import time
 import urllib.parse
@@ -18,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta, timezone
 
 import requests as http_requests
-from fastapi import FastAPI, Query, Header, HTTPException
+from fastapi import FastAPI, Query, Header, HTTPException, Response
 from langchain_core.documents import Document
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
@@ -30,6 +31,7 @@ from models import (
     AuthorizeUrlResponse, SyncStatusItem, SyncStatusResponse, SaveActionItemRequest,
     SummarizeDocumentRequest, Summary, PersonRecord, PersonCreateRequest,
     TeamRecord, TeamCreateRequest, TeamInviteResponse, TeamJoinRequest, TeamMemberRecord,
+    GoogleLinkVerificationRequest,
 )
 import rag_pipeline
 import llm_backend
@@ -362,12 +364,13 @@ def kakao_login_callback(code: str = "", state: str = ""):
 
 
 @app.get("/api/v1/auth/link/google/start", response_model=AuthorizeUrlResponse)
-def link_google_start(authorization: Optional[str] = Header(None)):
+def link_google_start(response: Response, authorization: Optional[str] = Header(None)):
     """Google도 이제 GitHub/GitLab과 같은 팝업+콜백 패턴이라, 이 구체적인 경로를 아래의
     `/link/{provider}/start`보다 먼저 등록해 "google"이 그쪽으로 새지 않게 한다."""
     user = auth.get_current_user(authorization)
     if not user:
         raise HTTPException(status_code=401, detail="로그인이 필요합니다.")
+    response.headers['Cache-Control']='no-store'
     try:
         url = auth.get_google_authorize_url(user["id"])
     except auth.AuthError as e:
@@ -378,7 +381,37 @@ def link_google_start(authorization: Optional[str] = Header(None)):
 @app.get("/api/v1/auth/link/google/callback", response_class=HTMLResponse)
 def link_google_callback(code: str = "", state: str = ""):
     result = auth.complete_google_link(code, state)
-    return _oauth_callback_html("google", result)
+    page=_oauth_callback_html("google", result, success_message="인증 검증 완료. 아직 연결 정보를 저장하지 않았습니다.")
+    nonce=secrets.token_urlsafe(24)
+    page=page.replace('<script>',f'<script nonce="{nonce}">',1)
+    return HTMLResponse(page,headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
+        'Content-Security-Policy':f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+
+
+@app.post("/api/v1/auth/link/google/confirm")
+def confirm_google_link(payload: GoogleLinkVerificationRequest, response: Response,
+                        authorization: Optional[str] = Header(None)):
+    user=_require_user(authorization)
+    response.headers['Cache-Control']='no-store'
+    try:
+        result=auth.confirm_google_link(user['id'],payload.verificationId)
+        # The verified credential was explicitly saved; indexing is still held.
+        # A status-display failure must not turn a committed save into a retry.
+        try:
+            rag_pipeline._set_sync_status(user['id'],'google',status='held',phase='indexing_held',
+                authentication='token_refreshed',lastCount=None,done=None,total=None,error=None,
+                finishedAt=datetime.now(timezone.utc).isoformat())
+        except Exception:pass
+        return result
+    except auth.AuthError as error:raise HTTPException(status_code=400,detail=str(error)) from None
+
+
+@app.post("/api/v1/auth/link/google/cancel")
+def cancel_google_link(payload: GoogleLinkVerificationRequest, response: Response,
+                       authorization: Optional[str] = Header(None)):
+    user=_require_user(authorization)
+    response.headers['Cache-Control']='no-store'
+    return auth.cancel_google_link(user['id'],payload.verificationId)
 
 
 @app.delete("/api/v1/auth/link/{provider}", response_model=list[LinkedAccount])

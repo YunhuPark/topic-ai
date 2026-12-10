@@ -21,6 +21,22 @@ def invoke(auth, db, mode, monkeypatch):
         monkeypatch.setattr(db, 'get_linked_refresh_token', lambda *args: 'fixture-refresh')
         return auth.refresh_provider_access_token(1, 'gitlab')
     provider = mode.removesuffix('_login')
+    if mode == 'google':
+        from urllib.parse import parse_qs,urlsplit
+        # This callback now uses RAM state/PKCE and streaming bounded JSON.
+        original_post=auth.http_requests.post;original_get=auth.http_requests.get
+        def adapt(response, token=False):
+            response.close=lambda:None
+            def chunks(chunk_size=8192):
+                body=response.json()
+                if token:body={**body,'scope':auth.GOOGLE_DRIVE_SCOPE}
+                yield json.dumps(body).encode()
+            response.iter_content=chunks
+            return response
+        monkeypatch.setattr(auth.http_requests,'post',lambda *a,**k:adapt(original_post(*a,**k),True))
+        monkeypatch.setattr(auth.http_requests,'get',lambda *a,**k:adapt(original_get(*a,**k)))
+        state=parse_qs(urlsplit(auth.get_google_authorize_url(0)).query)['state'][0]
+        return auth.complete_google_link('fixture-code',state)
     state = db.create_oauth_state(0, mode if mode.endswith('_login') else provider)
     if mode == 'google_login':
         return auth.complete_google_login('fixture-code', state)

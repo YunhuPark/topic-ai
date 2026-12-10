@@ -9,6 +9,7 @@ search_history / action_items: 브라우저 localStorage가 아니라 계정(use
 """
 
 import os
+import hashlib
 import secrets
 import sqlite3
 import time
@@ -892,6 +893,36 @@ def link_account(
         conn.commit()
     finally:
         conn.close()
+
+
+def _google_link_snapshot(conn, user_id: int) -> dict:
+    row=conn.execute('SELECT provider_email,access_token,refresh_token,linked_at FROM linked_accounts WHERE user_id=? AND provider=?',(user_id,'google')).fetchone()
+    return {'email':row['provider_email'] if row else None,
+            'version':hashlib.sha256(repr(tuple(row)).encode()).hexdigest() if row else None}
+
+
+def get_google_link_snapshot(user_id: int) -> dict:
+    conn=get_connection()
+    try:return _google_link_snapshot(conn,user_id)
+    finally:conn.close()
+
+
+def save_verified_google_link(user_id: int, email: str, refresh_token: str, expected_snapshot: dict) -> bool:
+    """Atomic compare-and-swap: a stale verification cannot undo unlink/change."""
+    conn=get_connection()
+    try:
+        conn.execute('BEGIN IMMEDIATE')
+        if _google_link_snapshot(conn,user_id)!=expected_snapshot:
+            conn.rollback();return False
+        conn.execute('''INSERT INTO linked_accounts(user_id,provider,provider_email,access_token,refresh_token,linked_at)
+                        VALUES (?,'google',?,?,NULL,?) ON CONFLICT(user_id,provider) DO UPDATE SET
+                        provider_email=excluded.provider_email,access_token=excluded.access_token,
+                        refresh_token=NULL,linked_at=excluded.linked_at''',
+                     (user_id,email,enc(refresh_token),datetime.now(timezone.utc).isoformat()))
+        conn.commit();return True
+    except Exception:
+        conn.rollback();raise
+    finally:conn.close()
 
 
 def get_linked_refresh_token(user_id: int, provider: str) -> Optional[str]:
