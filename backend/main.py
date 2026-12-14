@@ -22,7 +22,7 @@ import requests as http_requests
 from fastapi import FastAPI, Query, Header, HTTPException, Response
 from langchain_core.documents import Document
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from typing import Optional
 from models import (
     SearchResponse, SearchTiming, StatsResponse,
@@ -60,6 +60,15 @@ app = FastAPI(
     description="사내 통합 검색 어시스턴트 API",
     version="0.1.0"
 )
+
+
+@app.exception_handler(db.OAuthStateCapacityError)
+async def oauth_state_capacity_error(_request, _error):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "OAuth 인증 요청이 많습니다. 잠시 후 다시 시도해 주세요."},
+        headers={"Retry-After": str(db.OAUTH_STATE_TTL_SECONDS), "Cache-Control": "no-store"},
+    )
 
 
 SEARCH_CANDIDATE_POOL = 30  # 하이브리드 재정렬을 위해 벡터 유사도만으로 넉넉히 뽑아둘 후보 수
