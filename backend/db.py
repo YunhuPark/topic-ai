@@ -1061,6 +1061,13 @@ def migrate_plaintext_tokens() -> int:
 
 
 OAUTH_STATE_TTL_SECONDS = 600  # 연동 팝업은 몇 분 안에 끝나므로 10분이면 충분하다
+OAUTH_ANONYMOUS_STATE_LIMIT = 128
+OAUTH_LINKED_STATE_LIMIT = 128
+OAUTH_OWNER_PROVIDER_STATE_LIMIT = 4
+
+
+class OAuthStateCapacityError(RuntimeError):
+    """Admission failed without evicting another in-flight OAuth request."""
 
 
 def create_oauth_state(user_id: int, provider: str) -> str:
@@ -1068,11 +1075,26 @@ def create_oauth_state(user_id: int, provider: str) -> str:
     state = secrets.token_urlsafe(24)
     conn = get_connection()
     try:
+        # Serialize cleanup, admission and insert across threads/processes.
+        conn.execute("BEGIN IMMEDIATE")
         # 사용자가 팝업을 그냥 닫으면 state 행이 그대로 남으므로, 만들 때마다 만료분을 같이 치운다
         expired_before = (
             datetime.now(timezone.utc) - timedelta(seconds=OAUTH_STATE_TTL_SECONDS)
         ).isoformat()
         conn.execute("DELETE FROM oauth_states WHERE created_at < ?", (expired_before,))
+        if user_id == 0:
+            count = conn.execute("SELECT COUNT(*) FROM oauth_states WHERE user_id = 0").fetchone()[0]
+            capacity = OAUTH_ANONYMOUS_STATE_LIMIT
+        else:
+            count = conn.execute("SELECT COUNT(*) FROM oauth_states WHERE user_id <> 0").fetchone()[0]
+            capacity = OAUTH_LINKED_STATE_LIMIT
+            own_count = conn.execute(
+                "SELECT COUNT(*) FROM oauth_states WHERE user_id = ? AND provider = ?", (user_id, provider)
+            ).fetchone()[0]
+            if own_count >= OAUTH_OWNER_PROVIDER_STATE_LIMIT:
+                raise OAuthStateCapacityError("OAuth 인증 요청이 많습니다. 잠시 후 다시 시도해 주세요.")
+        if count >= capacity:
+            raise OAuthStateCapacityError("OAuth 인증 요청이 많습니다. 잠시 후 다시 시도해 주세요.")
         conn.execute(
             "INSERT INTO oauth_states (state, user_id, provider, created_at) VALUES (?, ?, ?, ?)",
             (state, user_id, provider, datetime.now(timezone.utc).isoformat()),
@@ -1086,14 +1108,17 @@ def create_oauth_state(user_id: int, provider: str) -> str:
 def consume_oauth_state(state: str) -> Optional[dict]:
     """state를 한 번만 쓸 수 있게 조회 즉시 삭제한다 (재사용/위조 방지).
     만료된 state는 유효하지 않은 것으로 취급한다."""
+    if not isinstance(state, str) or not 1 <= len(state) <= 128:
+        return None
     conn = get_connection()
     try:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
             "SELECT user_id, provider, created_at FROM oauth_states WHERE state = ?", (state,)
         ).fetchone()
         if row:
             conn.execute("DELETE FROM oauth_states WHERE state = ?", (state,))
-            conn.commit()
+        conn.commit()
     finally:
         conn.close()
 
