@@ -43,9 +43,11 @@ def _get_fernet():
         return None
     try:
         from cryptography.fernet import Fernet
-    except ImportError:  # cryptography 미설치 → 평문 폴백(경고만)
-        print("[경고] cryptography 가 설치되어 있지 않아 토큰을 평문으로 저장합니다.")
-        return None
+    except ImportError:
+        # A configured encryption policy must never silently become plaintext.
+        raise RuntimeError(
+            "TOKEN_ENCRYPTION_KEY가 설정되어 있으나 cryptography를 불러올 수 없어 토큰 저장을 거부합니다."
+        ) from None
     try:
         return Fernet(key.strip().encode())
     except Exception as exc:
