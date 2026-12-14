@@ -62,3 +62,35 @@ def test_failed_repository_keeps_only_its_known_ids(connector, monkeypatch):
     foreign = c.repo_file_document_id('other', 'repo', 'z.py')
     docs, seen = c.fetch_github_documents_for_user('synthetic-fixture', {own: 'sha', issue: 'date', foreign: 'sha'})
     assert docs == [] and seen == {own, issue}
+
+
+def test_issue_outside_recent_window_is_retained_only_if_still_accessible(connector, monkeypatch):
+    c = connector
+    setup_repo(c, monkeypatch)
+    monkeypatch.setattr(c, '_list_repo_tree', lambda *a: [])
+    old = c.issue_document_id('owner', 'repo', 1)
+    deleted = c.issue_document_id('owner', 'repo', 2)
+    foreign = c.issue_document_id('other', 'repo', 1)
+    calls = []
+    def paginate(path, params, headers):
+        calls.append((path, params))
+        return [{'number': 1}, {'number': 3}]
+    monkeypatch.setattr(c, '_paginate', paginate)
+    docs, seen = c._fetch_repo_documents('owner', 'repo', '2026-09-15', {},
+                                         {old: 'old-date', deleted: 'old-date', foreign: 'old-date'})
+    assert old in seen and deleted not in seen and foreign not in seen
+    assert len(docs) == 1  # Existing overview only; old issue is not reembedded.
+    assert calls == [('/repos/owner/repo/issues', {'state': 'all', 'per_page': 100})]
+
+
+def test_incomplete_old_issue_check_preserves_repository_through_existing_failure_path(connector, monkeypatch):
+    c = connector
+    setup_repo(c, monkeypatch)
+    monkeypatch.setattr(c, '_list_repo_tree', lambda *a: [])
+    monkeypatch.setattr(c, '_list_user_repos', lambda *a: ['owner/repo'])
+    def failure(*args):
+        raise RuntimeError('Incomplete authoritative issue listing')
+    monkeypatch.setattr(c, '_paginate', failure)
+    old = c.issue_document_id('owner', 'repo', 1)
+    docs, seen = c.fetch_github_documents_for_user('synthetic-fixture', {old: 'old-date'})
+    assert docs == [] and seen == {old}

@@ -388,6 +388,29 @@ def _fetch_repo_documents(
         )
         documents.append(_issue_to_document(owner, repo, issue, comments))
 
+    # A recent-update window is not evidence of deletion. Verify only the
+    # already indexed issues omitted by that window against the complete list.
+    # No old issue body/comments are turned into embedding candidates here.
+    prefix = f"github-{owner}/{repo}#"
+    unseen_known_issues = {
+        identifier for identifier in known
+        if identifier.startswith(prefix)
+        and identifier[len(prefix):].isascii()
+        and identifier[len(prefix):].isdigit()
+        and identifier not in seen_ids
+    }
+    if unseen_known_issues:
+        all_issues = _paginate(
+            f"/repos/{owner}/{repo}/issues", {"state": "all", "per_page": 100}, headers
+        )
+        accessible = set()
+        for issue in all_issues:
+            number = issue.get("number")
+            if type(number) is not int or number <= 0:
+                raise RuntimeError("Incomplete GitHub issue identity listing")
+            accessible.add(issue_document_id(owner, repo, number))
+        seen_ids.update(unseen_known_issues & accessible)
+
     return documents, seen_ids
 
 
