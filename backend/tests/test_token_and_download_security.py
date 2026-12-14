@@ -175,3 +175,24 @@ def test_slack_download_rejects_declared_oversize(slack, monkeypatch):
     with pytest.raises(ValueError):
         slack._download_slack_file("https://files.slack.com/x", {})
     assert len(calls) == 1
+
+
+def test_configured_encryption_never_falls_back_to_plaintext_when_dependency_is_missing(app_modules, monkeypatch):
+    import builtins
+    _, _, db, _ = app_modules
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", _fernet_key())
+    db.link_account(1, "github", "me@example.com", access_token="original-fixture-token")
+    with db.get_connection() as conn:
+        before = conn.execute("SELECT * FROM linked_accounts ORDER BY id").fetchall()
+    real_import = builtins.__import__
+    def unavailable(name, *args, **kwargs):
+        if name == "cryptography.fernet":
+            raise ImportError("synthetic missing dependency")
+        return real_import(name, *args, **kwargs)
+    monkeypatch.setattr(builtins, "__import__", unavailable)
+    with pytest.raises(RuntimeError, match="cryptography"):
+        db.link_account(1, "github", "me@example.com", access_token="replacement-must-not-be-written")
+    with db.get_connection() as conn:
+        assert conn.execute("SELECT * FROM linked_accounts ORDER BY id").fetchall() == before
+    with pytest.raises(RuntimeError, match="cryptography"):
+        db.migrate_plaintext_tokens()
