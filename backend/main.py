@@ -886,7 +886,7 @@ def _check_gdrive_access(file_id: str, google_access_token: str) -> str:
             f"https://www.googleapis.com/drive/v3/files/{file_id}",
             params={"fields": "id"},
             headers={"Authorization": f"Bearer {google_access_token}"},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         return _classify_response(resp)
     except http_requests.RequestException:
@@ -900,7 +900,7 @@ def _check_github_access(repo_full_name: str, github_access_token: str) -> str:
         resp = http_requests.get(
             f"https://api.github.com/repos/{repo_full_name}",
             headers={"Authorization": f"Bearer {github_access_token}", "Accept": "application/vnd.github+json"},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         return _classify_response(resp)
     except http_requests.RequestException:
@@ -923,7 +923,7 @@ def _check_gitlab_access(resource_path: str, gitlab_access_token: str) -> str:
         resp = http_requests.get(
             f"{auth.GITLAB_URL}/api/v4{resource_path}",
             headers={"Authorization": f"Bearer {gitlab_access_token}"},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         return _classify_response(resp)
     except http_requests.RequestException:
@@ -944,7 +944,7 @@ def _check_notion_access(resource_id: str, notion_access_token: str) -> str:
         resp = http_requests.get(
             url,
             headers={"Authorization": f"Bearer {notion_access_token}", "Notion-Version": "2022-06-28"},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         return _classify_response(resp)
     except http_requests.RequestException:
@@ -965,7 +965,7 @@ def _check_slack_access(channel_id: str, slack_user_token: str) -> str:
             "https://slack.com/api/conversations.history",
             headers={"Authorization": f"Bearer {slack_user_token}"},
             params={"channel": channel_id, "limit": 1},
-            timeout=10,
+            timeout=10, allow_redirects=False,
         )
         if resp.status_code == 429:
             return ACCESS_UNAVAILABLE
