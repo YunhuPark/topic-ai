@@ -46,7 +46,7 @@ def test_confidential_gitlab_issue_is_checked_at_issue_endpoint(app_modules, mon
     requested = []
     def get(url, **kwargs):
         requested.append(url)
-        return types.SimpleNamespace(status_code=404 if url.endswith("/issues/7") else 200, headers={})
+        return types.SimpleNamespace(status_code=404 if url.endswith("/issues/7") else 200, headers={}, close=lambda: None)
     monkeypatch.setattr(main.http_requests, "get", get)
     resource = main._resource_of("gitlab", metadata)
     assert main._check_access("gitlab", resource, {"gitlab": "test-token"}) == main.ACCESS_DENIED
@@ -79,7 +79,7 @@ def test_repository_file_requires_file_permission_not_project_visibility(app_mod
     seen = []
     def get(url, **kwargs):
         seen.append(url)
-        return types.SimpleNamespace(status_code=403, headers={})
+        return types.SimpleNamespace(status_code=403, headers={}, close=lambda: None)
     monkeypatch.setattr(main.http_requests, "get", get)
     resource = main._resource_of("gitlab", {
         "tags": "gitlab,group/project,file", "permissionVersion": 1, "permissionPath": path,
