@@ -390,11 +390,7 @@ def link_google_start(response: Response, authorization: Optional[str] = Header(
 @app.get("/api/v1/auth/link/google/callback", response_class=HTMLResponse)
 def link_google_callback(code: str = "", state: str = ""):
     result = auth.complete_google_link(code, state)
-    page=_oauth_callback_html("google", result, success_message="인증 검증 완료. 아직 연결 정보를 저장하지 않았습니다.")
-    nonce=secrets.token_urlsafe(24)
-    page=page.replace('<script>',f'<script nonce="{nonce}">',1)
-    return HTMLResponse(page,headers={'Cache-Control':'no-store','Referrer-Policy':'no-referrer',
-        'Content-Security-Policy':f"default-src 'none'; script-src 'nonce-{nonce}'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"})
+    return _oauth_callback_html("google", result, success_message="인증 검증 완료. 아직 연결 정보를 저장하지 않았습니다.")
 
 
 @app.post("/api/v1/auth/link/google/confirm")
@@ -451,7 +447,7 @@ def get_linked(authorization: Optional[str] = Header(None)):
 def _oauth_callback_html(
     provider: str, result: dict,
     success_message: Optional[str] = None, failure_prefix: str = "연결에 실패했습니다",
-) -> str:
+) -> HTMLResponse:
     payload = {"provider": provider, **result}
     # </script>가 섞인 값(제공자가 내려준 오류 문구, 표시 이름 등)이 스크립트 태그를 깨고 나오지
     # 않도록 이스케이프한다. 화면에 그대로 찍는 오류 문구도 HTML 이스케이프.
@@ -461,11 +457,12 @@ def _oauth_callback_html(
     else:
         message = f"{failure_prefix}: " + html.escape(result.get("error", ""))
     origins_json = json.dumps(FRONTEND_ORIGINS)
-    return f"""
+    nonce = secrets.token_urlsafe(24)
+    page = f"""
     <html><body style="background:#0a0b0f;color:#fff;font-family:sans-serif;
     display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">
       <p>{message}</p>
-      <script>
+      <script nonce="{nonce}">
         if (window.opener) {{
           for (const origin of {origins_json}) {{
             window.opener.postMessage({message_json}, origin);
@@ -475,6 +472,17 @@ def _oauth_callback_html(
       </script>
     </body></html>
     """
+    # Successful social callbacks contain the app session token. Apply the same
+    # protections to every provider and to errors, not just Google linking.
+    return HTMLResponse(page, headers={
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": (
+            f"default-src 'none'; script-src 'nonce-{nonce}'; "
+            "style-src 'unsafe-inline'; frame-ancestors 'none'; "
+            "base-uri 'none'; form-action 'none'"
+        ),
+    })
 
 
 @app.get("/api/v1/auth/link/slack/start", response_model=AuthorizeUrlResponse)
