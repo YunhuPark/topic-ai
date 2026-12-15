@@ -3,11 +3,9 @@ import './GoogleLinkPanel.css';
 import { apiFetch, API_BASE } from '../utils/apiClient';
 import { isTerminalSyncStatus, syncProgress } from '../utils/syncStatus';
 import { isExpectedLinkMessage, verifiedGoogleLink, googleVerificationRequest } from '../utils/googleLinkVerification';
+import { callbackOrigins } from '../utils/oauthPopup';
 
-// Slack은 OAuth redirect URL로 "localhost"를 유효하지 않다고 거부해서 백엔드 콜백을
-// 127.0.0.1로 등록했다 — 같은 로컬 서버지만 브라우저 입장에서는 다른 origin이라
-// postMessage 발신처 검증 때 둘 다 허용해야 한다.
-const TRUSTED_CALLBACK_ORIGINS = [new URL(API_BASE).origin, 'http://127.0.0.1:8000'];
+const TRUSTED_CALLBACK_ORIGINS = callbackOrigins(API_BASE);
 
 // 5개 소스 전부 같은 팝업 + postMessage 패턴을 쓴다 (Google도 서버 사이드 OAuth로 바뀌면서
 // 여기에 합류했다). 토큰은 서버에 저장되므로 매 세션 재동의가 필요 없다.
