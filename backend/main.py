@@ -877,18 +877,33 @@ def _classify_response(resp) -> str:
     return ACCESS_UNAVAILABLE
 
 
+def _close_permission_body(response, *_args, **_kwargs):
+    # requests may consume even a non-followed redirect body while preparing
+    # Response.next. Close at header arrival, before that bookkeeping runs.
+    response.close()
+    return response
+
+
+def _permission_status_get(url: str, **kwargs) -> str:
+    """Permission proof uses status/headers, never the document response body."""
+    response = http_requests.get(url, timeout=10, allow_redirects=False, stream=True,
+                                 hooks={"response": _close_permission_body}, **kwargs)
+    try:
+        return _classify_response(response)
+    finally:
+        response.close()
+
+
 def _check_gdrive_access(file_id: str, google_access_token: str) -> str:
     """이 Google 계정(access token 소유자)이 실제로 이 파일에 접근 가능한지 Drive API로 직접 확인한다.
     서비스 계정으로는 파일의 전체 권한자 목록을 볼 수 없어서(403 insufficientFilePermissions),
     반대로 사용자 본인 토큰으로 파일 하나하나를 열어보는 방식으로 확인한다."""
     try:
-        resp = http_requests.get(
+        return _permission_status_get(
             f"https://www.googleapis.com/drive/v3/files/{file_id}",
             params={"fields": "id"},
             headers={"Authorization": f"Bearer {google_access_token}"},
-            timeout=10, allow_redirects=False,
         )
-        return _classify_response(resp)
     except http_requests.RequestException:
         return ACCESS_UNAVAILABLE
 
@@ -897,12 +912,10 @@ def _check_github_access(repo_full_name: str, github_access_token: str) -> str:
     """이 GitHub 계정(access token 소유자)이 실제로 이 저장소에 접근 가능한지 직접 확인한다.
     GitHub는 access token이 오래 유지되므로(Google과 달리) 링크할 때 서버에 저장해두고 여기서 바로 쓴다."""
     try:
-        resp = http_requests.get(
+        return _permission_status_get(
             f"https://api.github.com/repos/{repo_full_name}",
             headers={"Authorization": f"Bearer {github_access_token}", "Accept": "application/vnd.github+json"},
-            timeout=10, allow_redirects=False,
         )
-        return _classify_response(resp)
     except http_requests.RequestException:
         return ACCESS_UNAVAILABLE
 
@@ -920,12 +933,10 @@ def _check_gitlab_access(resource_path: str, gitlab_access_token: str) -> str:
         query = urllib.parse.parse_qs(parsed.query)
         if parsed.query and (not parsed.path.endswith("/raw") or set(query) != {"ref"}):
             return ACCESS_DENIED
-        resp = http_requests.get(
+        return _permission_status_get(
             f"{auth.GITLAB_URL}/api/v4{resource_path}",
             headers={"Authorization": f"Bearer {gitlab_access_token}"},
-            timeout=10, allow_redirects=False,
         )
-        return _classify_response(resp)
     except http_requests.RequestException:
         return ACCESS_UNAVAILABLE
 
@@ -941,12 +952,10 @@ def _check_notion_access(resource_id: str, notion_access_token: str) -> str:
     else:
         url = f"https://api.notion.com/v1/pages/{resource_id}"
     try:
-        resp = http_requests.get(
+        return _permission_status_get(
             url,
             headers={"Authorization": f"Bearer {notion_access_token}", "Notion-Version": "2022-06-28"},
-            timeout=10, allow_redirects=False,
         )
-        return _classify_response(resp)
     except http_requests.RequestException:
         return ACCESS_UNAVAILABLE
 

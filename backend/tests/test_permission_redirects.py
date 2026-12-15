@@ -6,6 +6,11 @@ from types import SimpleNamespace
 import pytest
 
 
+class ProbeResponse(SimpleNamespace):
+    def close(self):
+        pass
+
+
 PROBES = [
     ('gdrive', '_check_gdrive_access', 'fixture-file'),
     ('github', '_check_github_access', 'fixture/project'),
@@ -25,8 +30,8 @@ def test_redirect_cannot_turn_into_permission_allow(app_modules, monkeypatch, pr
         # Model requests' default redirect-following behavior. The real-server
         # case below independently verifies the same cross-origin failure.
         if kwargs.get('allow_redirects', True):
-            return SimpleNamespace(status_code=200, headers={}, json=lambda: {'ok': True})
-        return SimpleNamespace(status_code=status, headers={'Location': 'https://other.invalid/allowed'},
+            return ProbeResponse(status_code=200, headers={}, json=lambda: {'ok': True})
+        return ProbeResponse(status_code=status, headers={'Location': 'https://other.invalid/allowed'},
                                json=lambda: pytest.fail('Redirect body must not establish permission'))
     monkeypatch.setattr(main.http_requests, 'get', get)
     assert getattr(main, function)(resource, 'synthetic-token') == main.ACCESS_UNAVAILABLE
@@ -37,7 +42,7 @@ def test_redirect_cannot_turn_into_permission_allow(app_modules, monkeypatch, pr
 def test_direct_provider_success_keeps_permission_contract(app_modules, monkeypatch, provider, function, resource):
     main, _, _, _ = app_modules
     monkeypatch.setattr(main.http_requests, 'get', lambda *args, **kwargs:
-                        SimpleNamespace(status_code=200, headers={}, json=lambda: {'ok': True}))
+                        ProbeResponse(status_code=200, headers={}, json=lambda: {'ok': True}))
     assert getattr(main, function)(resource, 'synthetic-token') == main.ACCESS_ALLOWED
 
 
@@ -81,7 +86,7 @@ def test_redirect_unavailable_is_not_cached_as_allow_or_deny(app_modules, monkey
     def get(url, **kwargs):
         calls.append(kwargs)
         status = 302 if len(calls) == 1 and kwargs.get('allow_redirects', True) is False else 200
-        return SimpleNamespace(status_code=status, headers={'Location': 'https://other.invalid/'})
+        return ProbeResponse(status_code=status, headers={'Location': 'https://other.invalid/'})
     monkeypatch.setattr(main.http_requests, 'get', get)
     tokens = {'github': 'synthetic-token'}
     assert main._check_access_cached(1, 'github', 'fixture/project', tokens) == main.ACCESS_UNAVAILABLE
