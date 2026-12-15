@@ -1,7 +1,4 @@
-export function isExpectedLinkMessage(event, popup, provider, origins) {
-  return event.source === popup && origins.includes(event.origin)
-    && event.data?.provider === provider && typeof event.data.ok === 'boolean';
-}
+export { isExpectedOAuthMessage as isExpectedLinkMessage } from './oauthPopup.js';
 
 export function verifiedGoogleLink(result, now = Date.now()) {
   if (result?.ok !== true || result.state !== 'verified_pending_save'

@@ -2,15 +2,13 @@ import { useState } from 'react';
 import './AuthPanel.css';
 import { saveSession } from '../utils/authStore';
 import { API_BASE } from '../utils/apiClient';
+import { callbackOrigins, isExpectedOAuthMessage, socialLoginSession } from '../utils/oauthPopup';
 
 // 느린 서버 기상(Render 무료 플랜은 비활동 시 슬립했다 첫 요청에서 깨어나는데 30~50초
 // 걸릴 수 있음)을 "멈춘 것처럼 보이는" 상태와 구분해서 안내하기까지 기다리는 시간.
 const SLOW_REQUEST_HINT_DELAY_MS = 5000;
 
-// PopupLinkPanel.jsx와 같은 이유 — Slack 등 일부 제공자가 콜백 리디렉션에 "localhost"를
-// 거부해서 백엔드가 127.0.0.1로도 열릴 수 있다. 같은 로컬 서버지만 브라우저는 다른 origin으로
-// 보므로 postMessage 발신처 검증 때 둘 다 허용해야 한다.
-const TRUSTED_CALLBACK_ORIGINS = [new URL(API_BASE).origin, 'http://127.0.0.1:8000'];
+const TRUSTED_CALLBACK_ORIGINS = callbackOrigins(API_BASE);
 
 export default function AuthPanel({ onAuthenticated, variant = 'sidebar' }) {
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
@@ -49,14 +47,18 @@ export default function AuthPanel({ onAuthenticated, variant = 'sidebar' }) {
           clearInterval(checkClosed);
         };
         const handleMessage = (event) => {
-          if (!TRUSTED_CALLBACK_ORIGINS.includes(event.origin)) return;
-          if (event.data?.provider !== messageProvider) return;
+          if (!isExpectedOAuthMessage(event, popup, messageProvider, TRUSTED_CALLBACK_ORIGINS)) return;
           settled = true;
           cleanup();
           if (event.data.ok) {
-            saveSession(event.data.token, event.data.email);
-            onAuthenticated({ email: event.data.email });
-            resolve();
+            try {
+              const session = socialLoginSession(event.data);
+              saveSession(session.token, session.email);
+              onAuthenticated({ email: session.email });
+              resolve();
+            } catch (err) {
+              reject(err);
+            }
           } else {
             reject(new Error(event.data.error || `${displayName} 로그인에 실패했습니다.`));
           }
