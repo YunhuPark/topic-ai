@@ -1,5 +1,6 @@
 """An HTTP redirect destination is not proof of source-document permission."""
 import threading
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
@@ -7,6 +8,9 @@ import pytest
 
 
 class ProbeResponse(SimpleNamespace):
+    def iter_content(self, chunk_size=8192):
+        yield json.dumps(self.json()).encode()
+
     def close(self):
         pass
 
