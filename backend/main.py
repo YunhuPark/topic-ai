@@ -23,6 +23,7 @@ from fastapi import FastAPI, Query, Header, HTTPException, Response
 from langchain_core.documents import Document
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
 from typing import Optional
 from models import (
     SearchResponse, SearchTiming, StatsResponse,
@@ -61,6 +62,21 @@ app = FastAPI(
     description="사내 통합 검색 어시스턴트 API",
     version="0.1.0"
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error(_request, _error):
+    # Framework errors can contain entire bodies, passwords, query/path values
+    # and validator context. Do not inspect, stringify, log or reflect them.
+    return JSONResponse(
+        status_code=422,
+        content={"detail": [{
+            "loc": ["request"],
+            "msg": "요청 형식이 올바르지 않습니다. 입력값을 확인해 주세요.",
+            "type": "request_validation",
+        }]},
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.exception_handler(db.OAuthStateCapacityError)
