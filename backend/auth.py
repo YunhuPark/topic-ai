@@ -106,6 +106,9 @@ def _oauth_config(provider: str) -> dict:
     return config
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MAX_CREDENTIAL_EMAIL_CHARS = 254
+MAX_PASSWORD_UTF8_BYTES = 72
+SIGNUP_PASSWORD_INPUT_MESSAGE = "비밀번호는 UTF-8 기준 72바이트 이하의 올바른 문자로 입력해 주세요."
 
 
 class AuthError(Exception):
@@ -161,19 +164,45 @@ def _check_signup_domain(email: str) -> None:
         raise AuthError(f"{', '.join(sorted(allowed))} 도메인 이메일만 가입할 수 있습니다.")
 
 
+def _credential_email(email: str) -> str:
+    normalized = email.strip().lower()
+    if len(normalized) > MAX_CREDENTIAL_EMAIL_CHARS:
+        raise ValueError("Credential email exceeds input limit")
+    normalized.encode("utf-8")  # Reject lone surrogates before SQLite encoding.
+    return normalized
+
+
+def _credential_password(password: str) -> bytes:
+    # Bound characters before encoding, then check bytes for multibyte input.
+    # Do not truncate: distinct passwords must never share a bcrypt prefix.
+    if len(password) > MAX_PASSWORD_UTF8_BYTES:
+        raise ValueError("Password exceeds input limit")
+    encoded = password.encode("utf-8")
+    if len(encoded) > MAX_PASSWORD_UTF8_BYTES:
+        raise ValueError("Password exceeds UTF-8 byte limit")
+    return encoded
+
+
 def signup(email: str, password: str) -> tuple[str, str]:
-    email = email.strip().lower()
+    try:
+        email = _credential_email(email)
+    except ValueError:
+        raise AuthError("올바른 이메일 형식이 아닙니다.") from None
     if not EMAIL_RE.match(email):
         raise AuthError("올바른 이메일 형식이 아닙니다.")
     if len(password) < 8:
         raise AuthError("비밀번호는 8자 이상이어야 합니다.")
+    try:
+        password_bytes = _credential_password(password)
+    except ValueError:
+        raise AuthError(SIGNUP_PASSWORD_INPUT_MESSAGE) from None
     _check_signup_domain(email)
 
     conn = get_connection()
     try:
         if conn.execute("SELECT id FROM users WHERE email = ?", (email,)).fetchone():
             raise AuthError("이미 가입된 이메일입니다.")
-        password_hash = bcrypt.hashpw(password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+        password_hash = bcrypt.hashpw(password_bytes, bcrypt.gensalt()).decode("utf-8")
         cur = conn.execute(
             "INSERT INTO users (email, password_hash, created_at) VALUES (?, ?, ?)",
             (email, password_hash, datetime.now(timezone.utc).isoformat()),
@@ -415,7 +444,11 @@ def complete_kakao_login(code: str, state: str) -> dict:
 
 
 def login(email: str, password: str) -> tuple[str, str]:
-    email = email.strip().lower()
+    try:
+        email = _credential_email(email)
+        password_bytes = _credential_password(password)
+    except ValueError:
+        raise AuthError(LOGIN_FAILURE_MESSAGE) from None
 
     conn = get_connection()
     try:
@@ -429,7 +462,7 @@ def login(email: str, password: str) -> tuple[str, str]:
     if db.reserve_login_attempt(bucket, LOGIN_MAX_ATTEMPTS, LOGIN_LOCKOUT_SECONDS) is not None:
         raise AuthError(LOGIN_FAILURE_MESSAGE)
     try:
-        valid = bool(row) and bcrypt.checkpw(password.encode("utf-8"), row["password_hash"].encode("utf-8"))
+        valid = bool(row) and bcrypt.checkpw(password_bytes, row["password_hash"].encode("utf-8"))
     except ValueError:
         valid = False
     if not valid:
