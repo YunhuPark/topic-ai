@@ -37,6 +37,7 @@ import rag_pipeline
 import llm_backend
 import db
 import auth
+from response_security import PrivateResponseCacheControl
 
 db.init_db()
 
@@ -299,6 +300,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(PrivateResponseCacheControl)
 
 @app.get("/")
 def read_root():
