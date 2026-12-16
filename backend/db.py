@@ -58,10 +58,18 @@ def _get_fernet():
 
 
 def enc(value: Optional[str]) -> Optional[str]:
-    """저장 직전 호출 — 키가 있으면 암호화한다. 이미 암호문이면 그대로 둔다."""
-    if not value or value.startswith(TOKEN_PREFIX):
+    """Encrypt before storage; only authenticated internal envelopes are idempotent."""
+    if not value:
         return value
     fernet = _get_fernet()
+    if value.startswith(TOKEN_PREFIX):
+        if fernet is None:
+            raise RuntimeError("암호화된 OAuth 토큰을 저장하려면 TOKEN_ENCRYPTION_KEY 가 필요합니다.")
+        try:
+            fernet.decrypt(value[len(TOKEN_PREFIX):].encode()).decode('utf-8')
+        except Exception:
+            raise RuntimeError("유효하지 않은 암호화 OAuth 토큰의 저장을 거부합니다.") from None
+        return value
     if fernet is None:
         return value
     return TOKEN_PREFIX + fernet.encrypt(value.encode()).decode()

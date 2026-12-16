@@ -544,6 +544,7 @@ def _refresh_response_hook(response, *_args, **_kwargs):
 
 def _valid_refreshed_token(value) -> bool:
     return (isinstance(value, str) and 1 <= len(value) <= REFRESH_TOKEN_MAX_CHARS
+            and not value.startswith(db.TOKEN_PREFIX)
             and all(33 <= ord(character) <= 126 for character in value))
 
 
