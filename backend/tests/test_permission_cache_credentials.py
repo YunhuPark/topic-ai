@@ -115,7 +115,7 @@ def test_refresh_retry_uses_new_credential_and_current_cache_format(app_modules,
     def check(s,r,t):
         calls.append(t[s]);return main.ACCESS_AUTH_FAILED if t[s]==OLD else main.ACCESS_ALLOWED
     monkeypatch.setattr(main,'_check_access',check)
-    monkeypatch.setattr(auth,'refresh_provider_access_token',lambda uid,provider:NEW)
+    monkeypatch.setattr(auth,'refresh_provider_access_token',lambda uid,provider,**kw:NEW)
     tokens={'gitlab':OLD};resources={('gitlab','fixture')}
     assert main._resolve_permissions(1,resources,tokens)=={('gitlab','fixture'):main.ACCESS_ALLOWED}
     assert main._check_access_cached(1,'gitlab','fixture',tokens)==main.ACCESS_ALLOWED

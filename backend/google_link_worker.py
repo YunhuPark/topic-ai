@@ -73,6 +73,7 @@ def run_verification(payload):
     if not _SLOTS.acquire(blocking=False):raise VerificationError('Google verification failed')
     allowed=('SYSTEMROOT','WINDIR','PATH','TEMP','TMP','LANG','LC_ALL')
     env={key:os.environ[key] for key in allowed if key in os.environ}
+    env['TOPIC_HTTP_WITHIN_VERIFY_WORKER']='1'
     try:
         result=subprocess.run([sys.executable,'-E','-B',str(WORKER_PATH)],input=raw,
             stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,timeout=VERIFY_TIMEOUT)

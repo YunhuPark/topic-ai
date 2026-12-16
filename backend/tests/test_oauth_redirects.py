@@ -18,7 +18,8 @@ def invoke(auth, db, mode, monkeypatch):
     if mode == 'google_refresh':
         return auth.refresh_google_access_token('fixture-refresh')
     if mode == 'gitlab_refresh':
-        monkeypatch.setattr(db, 'get_linked_refresh_token', lambda *args: 'fixture-refresh')
+        monkeypatch.setattr(db, 'get_refresh_snapshot', lambda *args: {'id':1,'provider_email':'fixture','linked_at':'fixture',
+            'access_token':'fixture-access','refresh_token':'fixture-refresh'})
         return auth.refresh_provider_access_token(1, 'gitlab')
     provider = mode.removesuffix('_login')
     if mode == 'google':

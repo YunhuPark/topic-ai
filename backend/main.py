@@ -888,7 +888,9 @@ def _close_permission_body(response, *_args, **_kwargs):
 
 def _permission_status_get(url: str, **kwargs) -> str:
     """Permission proof uses status/headers, never the document response body."""
-    response = http_requests.get(url, timeout=10, allow_redirects=False, stream=True,
+    import http_deadline
+    response = http_deadline.request(http_requests.get,url, timeout=10, allow_redirects=False, stream=True,
+                                 max_bytes=0,status_only=True,
                                  hooks={"response": _close_permission_body}, **kwargs)
     try:
         return _classify_response(response)
@@ -983,8 +985,10 @@ def _check_slack_access(channel_id: str, slack_user_token: str) -> str:
     "채널 존재 여부"가 아니라 "내가 이 토큰으로 이 채널 대화를 읽을 수 있는가"를 그대로 확인하는 셈이다."""
     resp = None
     try:
-        resp = http_requests.get(
+        import http_deadline
+        resp = http_deadline.request(http_requests.get,
             "https://slack.com/api/conversations.history",
+            max_bytes=SLACK_PERMISSION_MAX_BYTES,
             headers={"Authorization": f"Bearer {slack_user_token}", "Accept-Encoding": "identity"},
             params={"channel": channel_id, "limit": 1},
             timeout=10, allow_redirects=False, stream=True,
@@ -1147,7 +1151,7 @@ def _resolve_permissions(user_id: int, resources: set[tuple], tokens: dict) -> d
     retry_resources = set()
     for source in expired_sources:
         provider = "google" if source == "gdrive" else source
-        new_token = auth.refresh_provider_access_token(user_id, provider)
+        new_token = auth.refresh_provider_access_token(user_id, provider,failed_access_token=tokens.get(source))
         if not new_token:
             continue
         tokens[source] = new_token

@@ -939,6 +939,35 @@ def get_linked_refresh_token(user_id: int, provider: str) -> Optional[str]:
     return dec(row["refresh_token"]) if row else None
 
 
+def get_refresh_snapshot(user_id: int, provider: str) -> Optional[dict]:
+    conn=get_connection()
+    try:
+        row=conn.execute('SELECT id,provider_email,linked_at,access_token,refresh_token FROM linked_accounts WHERE user_id=? AND provider=?',
+                         (user_id,provider)).fetchone()
+    finally:conn.close()
+    return dict(row) if row else None
+
+
+def save_refresh_if_unchanged(user_id: int, provider: str, snapshot: dict, access_token: str,
+                              refresh_token: Optional[str], *, deadline: float) -> bool:
+    conn=get_connection()
+    try:
+        remaining=max(0,deadline-time.monotonic())
+        if remaining<=0:return False
+        conn.execute(f'PRAGMA busy_timeout={int(remaining*1000)}')
+        conn.execute('BEGIN IMMEDIATE')
+        row=conn.execute('SELECT id,provider_email,linked_at,access_token,refresh_token FROM linked_accounts WHERE user_id=? AND provider=?',
+                         (user_id,provider)).fetchone()
+        if row is None or dict(row)!=snapshot:
+            conn.rollback();return False
+        conn.execute('UPDATE linked_accounts SET access_token=?,refresh_token=? WHERE user_id=? AND provider=?',
+                     (enc(access_token),enc(refresh_token) if refresh_token is not None else row['refresh_token'],user_id,provider))
+        conn.commit();return True
+    except sqlite3.OperationalError:
+        conn.rollback();return False
+    finally:conn.close()
+
+
 def update_tokens(user_id: int, provider: str, access_token: str, refresh_token: Optional[str] = None):
     """토큰을 갱신했을 때 저장한다 (다음 요청에서 또 갱신하지 않도록)."""
     conn = get_connection()

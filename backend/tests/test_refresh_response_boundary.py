@@ -18,8 +18,10 @@ class Response:
 def refresh(app_modules,monkeypatch):
     _,auth,db,_=app_modules;writes=[];calls=[]
     for config in auth.OAUTH_PROVIDERS.values():config.update(client_id='fixture-client',client_secret='fixture-secret')
-    monkeypatch.setattr(db,'get_linked_refresh_token',lambda *a:'fixture-old-refresh')
-    monkeypatch.setattr(db,'update_tokens',lambda *a:writes.append(a))
+    monkeypatch.setattr(db,'get_refresh_snapshot',lambda *a:{'id':1,'provider_email':'fixture','linked_at':'fixture',
+        'access_token':'fixture-old-access','refresh_token':'fixture-old-refresh'})
+    monkeypatch.setattr(db,'save_refresh_if_unchanged',lambda uid,provider,snapshot,access,refresh,**kw:
+        writes.append((uid,provider,access,refresh)) or True)
     def invoke(provider,response):
         def post(url,**kwargs):
             calls.append(kwargs)

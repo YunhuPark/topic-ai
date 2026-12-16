@@ -53,7 +53,7 @@ def _account_worker(account,directory,ready,start):
                 count=rag_pipeline._sync_documents_for_user(provider,token,user)
             except Exception as error:
                 if '401' not in str(error):raise
-                refreshed=auth.refresh_provider_access_token(user,provider)
+                refreshed=auth.refresh_provider_access_token(user,provider,failed_access_token=token)
                 if not refreshed:raise
                 count=rag_pipeline._sync_documents_for_user(provider,refreshed,user)
             result={'ok':True,'count':int(count)}
