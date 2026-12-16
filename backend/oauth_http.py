@@ -3,6 +3,7 @@ import json
 import time
 
 import requests
+import http_deadline
 
 TOKEN_RESPONSE_MAX_BYTES = 32768
 IDENTITY_RESPONSE_MAX_BYTES = 131072
@@ -28,8 +29,8 @@ def request_json(call, url, *, max_bytes=TOKEN_RESPONSE_MAX_BYTES, deadline=None
         check_deadline()
         headers = {**kwargs.pop('headers', {}), 'Accept-Encoding': 'identity'}
         headers.setdefault('Accept', 'application/json')
-        response = call(url, headers=headers, timeout=10, allow_redirects=False,
-                        stream=True, hooks={'response': _response_hook}, **kwargs)
+        response = http_deadline.request(call,url, headers=headers, timeout=10, allow_redirects=False,
+                        stream=True, hooks={'response': _response_hook}, max_bytes=max_bytes,deadline=deadline,**kwargs)
         if response.status_code != 200 or response.headers.get('Content-Encoding', '').strip().lower() not in ('', 'identity'):
             raise OAuthResponseError('OAuth response verification failed')
         body = bytearray()

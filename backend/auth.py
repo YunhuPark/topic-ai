@@ -11,6 +11,7 @@ import json
 import os
 import re
 import threading
+import time
 import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -22,6 +23,8 @@ from dotenv import load_dotenv
 
 from oauth_http import request_json, OAuthResponseError, IDENTITY_RESPONSE_MAX_BYTES
 import db
+import runtime_locks
+import http_deadline
 from db import get_connection
 from google_link_flow import GoogleLinkStore
 from google_link_worker import run_verification as _run_google_verification
@@ -543,10 +546,11 @@ def _valid_refreshed_token(value) -> bool:
             and all(33 <= ord(character) <= 126 for character in value))
 
 
-def _request_refreshed_tokens(url: str, *, data: dict, headers=None) -> tuple[str, Optional[str]]:
-    response = http_requests.post(
+def _request_refreshed_tokens(url: str, *, data: dict, headers=None, deadline=None) -> tuple[str, Optional[str]]:
+    response = http_deadline.request(http_requests.post,
         url, data=data, headers={**(headers or {}), "Accept": "application/json", "Accept-Encoding": "identity"},
         timeout=10, allow_redirects=False, stream=True, hooks={"response": _refresh_response_hook},
+        max_bytes=REFRESH_RESPONSE_MAX_BYTES,deadline=deadline,
     )
     try:
         if response.status_code != 200 or response.headers.get("Content-Encoding", "").strip().lower() not in ("", "identity"):
@@ -674,7 +678,7 @@ def complete_oauth_link(provider: str, code: str, state: str) -> dict:
     return {"ok": True, "login": login, "synced": None}
 
 
-def refresh_provider_access_token(user_id: int, provider: str) -> Optional[str]:
+def refresh_provider_access_token(user_id: int, provider: str, failed_access_token=None) -> Optional[str]:
     """저장해둔 refresh_token으로 새 access_token을 받아 DB에 갱신하고 반환한다.
     refresh_token이 없거나(예: 만료 없는 GitHub OAuth App) 갱신에 실패하면 None —
     그 경우 사용자가 직접 다시 연결해야 한다.
@@ -683,34 +687,33 @@ def refresh_provider_access_token(user_id: int, provider: str) -> Optional[str]:
     (GitHub/GitLab)의 표준 refresh_token 그랜트를 처리한다."""
     if provider not in OAUTH_PROVIDERS:
         return None
-    refresh_token = db.get_linked_refresh_token(user_id, provider)
-    if not refresh_token:
+    snapshot = db.get_refresh_snapshot(user_id, provider)
+    if not snapshot or not snapshot['refresh_token']:
         return None
-
-    try:
-        config = _oauth_config(provider)
-    except AuthError:
+    def newer(current):
+        if current and all(current[key]==snapshot[key] for key in ('id','provider_email','linked_at')) and current!=snapshot:
+            return db.dec(current['access_token'])
         return None
-
+    access=db.dec(snapshot['access_token'])
+    if failed_access_token is not None and access and access!=failed_access_token:
+        return access
+    deadline=time.monotonic()+30
     try:
-        access_token, new_refresh_token = _request_refreshed_tokens(
-            config["token_url"],
-            headers={"Accept": "application/json", **config["extra_headers"]},
-            data={
-                "client_id": config["client_id"],
-                "client_secret": config["client_secret"],
-                "refresh_token": refresh_token,
-                "grant_type": "refresh_token",
-                "redirect_uri": config["redirect_uri"],
-            },
-        )
-    except (http_requests.RequestException, ValueError, RecursionError):
+        config=_oauth_config(provider)
+        with runtime_locks.acquire(db.DB_PATH,f'refresh:{user_id}:{provider}',deadline=deadline):
+            current=db.get_refresh_snapshot(user_id,provider)
+            if current!=snapshot:return newer(current)
+            access_token,new_refresh_token=_request_refreshed_tokens(config['token_url'],
+                headers={"Accept":"application/json",**config['extra_headers']},
+                data={'client_id':config['client_id'],'client_secret':config['client_secret'],
+                      'refresh_token':db.dec(snapshot['refresh_token']),'grant_type':'refresh_token',
+                      'redirect_uri':config['redirect_uri']},deadline=deadline)
+            if db.save_refresh_if_unchanged(user_id,provider,snapshot,access_token,new_refresh_token,deadline=deadline):
+                return access_token
+            return newer(db.get_refresh_snapshot(user_id,provider))
+    except (http_requests.RequestException, ValueError, RecursionError, TimeoutError, OSError, AuthError):
         print(f"{provider} 토큰 갱신 실패: 유효한 응답을 받지 못했습니다.")
-        return None
-
-    # GitLab은 갱신할 때마다 refresh_token도 새로 준다(1회용) — 같이 저장해야 다음 갱신이 된다.
-    db.update_tokens(user_id, provider, access_token, new_refresh_token)
-    return access_token
+        return newer(db.get_refresh_snapshot(user_id,provider))
 
 
 def _slack_oauth_config() -> tuple[str, str]:
