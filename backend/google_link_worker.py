@@ -1,6 +1,6 @@
 """Google-only verification worker: fixed endpoints, no persistence or app imports."""
 from pathlib import Path
-import json,os,re,subprocess,sys,time,threading
+import json,os,re,signal,subprocess,sys,time,threading
 import requests
 from oauth_http import request_json
 
@@ -67,21 +67,59 @@ def verify(payload, http=None):
     return {'email':email,'refresh_token':refresh}
 
 
+def _guard_parent(parent_pid):
+    if type(parent_pid) is not int or parent_pid<=0:raise ValueError('Invalid request owner')
+    if sys.platform.startswith('linux'):
+        import ctypes
+        if ctypes.CDLL(None).prctl(1,signal.SIGKILL,0,0,0)!=0:raise OSError('Parent lifetime guard unavailable')
+        if os.getppid()!=parent_pid:raise OSError('Request owner ended')
+    elif os.name!='nt':raise OSError('Unsupported worker lifetime guard')
+
+
+def _run_worker(raw,deadline,env):
+    process=None;tree=None
+    try:
+        if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
+        process=subprocess.Popen([sys.executable,'-E','-B',str(WORKER_PATH)],
+            stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,
+            creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+        if os.name=='nt':
+            from process_tree import ProcessTree
+            tree=ProcessTree();tree.attach(process)
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise TimeoutError('Verification budget exceeded')
+        output,_=process.communicate(raw,timeout=remaining)
+        if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
+        if process.returncode or len(output)>16384:raise ValueError('Verification worker rejected')
+        return output
+    finally:
+        try:
+            if tree is not None and tree.job:
+                api,job=tree.job;api.CloseHandle(job);tree.job=None
+        finally:
+            if process is not None:
+                try:
+                    if process.poll() is None:process.kill()
+                    process.wait(timeout=2)
+                finally:
+                    for pipe in (process.stdin,process.stdout):
+                        if pipe is not None:pipe.close()
+
+
 def run_verification(payload):
-    raw=json.dumps(payload).encode()
+    deadline=time.monotonic()+VERIFY_TIMEOUT
+    raw=json.dumps({**payload,'_parent_pid':os.getpid()}).encode()
     if len(raw)>32768:raise VerificationError('Google verification failed')
     if not _SLOTS.acquire(blocking=False):raise VerificationError('Google verification failed')
     allowed=('SYSTEMROOT','WINDIR','PATH','TEMP','TMP','LANG','LC_ALL')
     env={key:os.environ[key] for key in allowed if key in os.environ}
     env['TOPIC_HTTP_WITHIN_VERIFY_WORKER']='1'
     try:
-        result=subprocess.run([sys.executable,'-E','-B',str(WORKER_PATH)],input=raw,
-            stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,env=env,timeout=VERIFY_TIMEOUT)
-        if result.returncode or len(result.stdout)>16384:raise ValueError('Verification worker rejected')
-        value=json.loads(result.stdout)
+        value=json.loads(_run_worker(raw,deadline,env))
         if not isinstance(value,dict) or set(value)!={'email','refresh_token'}:raise ValueError('Invalid verification result')
         _google_token(value['refresh_token'])
         if not isinstance(value['email'],str) or len(value['email'])>254 or not EMAIL_RE.fullmatch(value['email']):raise ValueError('Invalid verification result')
+        if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
         return value
     except Exception:
         raise VerificationError('Google verification failed') from None
@@ -92,7 +130,9 @@ if __name__=='__main__':
     try:
         raw=sys.stdin.buffer.read(32769)
         if len(raw)>32768:raise ValueError('Invalid input')
-        result=verify(json.loads(raw))
+        payload=json.loads(raw)
+        _guard_parent(payload.get('_parent_pid'))
+        result=verify(payload)
         sys.stdout.write(json.dumps(result))
     except Exception:
         sys.stdout.write('{"ok":false}')

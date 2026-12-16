@@ -36,6 +36,6 @@ def test_worker_capacity_rejects_without_spawning(monkeypatch):
     slots=worker._SLOTS
     assert slots.acquire(blocking=False) and slots.acquire(blocking=False)
     try:
-        monkeypatch.setattr(worker.subprocess,'run',lambda *a,**k:pytest.fail('capacity must reject before spawning'))
+        monkeypatch.setattr(worker.subprocess,'Popen',lambda *a,**k:pytest.fail('capacity must reject before spawning'))
         with pytest.raises(worker.VerificationError):worker.run_verification({})
     finally:slots.release();slots.release()
