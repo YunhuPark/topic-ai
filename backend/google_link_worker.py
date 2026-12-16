@@ -1,12 +1,15 @@
 """Google-only verification worker: fixed endpoints, no persistence or app imports."""
 from pathlib import Path
+from contextlib import contextmanager
 import json,os,re,signal,subprocess,sys,time,threading
 import requests
 from oauth_http import request_json
+import runtime_locks
 
 WORKER_PATH=Path(__file__).resolve()
 VERIFY_TIMEOUT=45
 _SLOTS=threading.BoundedSemaphore(2)
+VERIFY_WORKER_SLOTS=2
 EMAIL_RE=re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
@@ -106,6 +109,21 @@ def _run_worker(raw,deadline,env):
                         if pipe is not None:pipe.close()
 
 
+@contextmanager
+def _global_slot(deadline):
+    database=os.environ.get('DB_PATH') or str(Path(__file__).with_name('app.db'))
+    fd=None
+    try:
+        for index in range(VERIFY_WORKER_SLOTS):
+            if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
+            fd=runtime_locks.try_lock(database,'google-verify-slot-'+str(index))
+            if fd is not None:break
+        if fd is None:raise VerificationError('Google verification failed')
+        yield
+    finally:
+        if fd is not None:runtime_locks.release(fd)
+
+
 def run_verification(payload):
     deadline=time.monotonic()+VERIFY_TIMEOUT
     raw=json.dumps({**payload,'_parent_pid':os.getpid()}).encode()
@@ -115,12 +133,13 @@ def run_verification(payload):
     env={key:os.environ[key] for key in allowed if key in os.environ}
     env['TOPIC_HTTP_WITHIN_VERIFY_WORKER']='1'
     try:
-        value=json.loads(_run_worker(raw,deadline,env))
-        if not isinstance(value,dict) or set(value)!={'email','refresh_token'}:raise ValueError('Invalid verification result')
-        _google_token(value['refresh_token'])
-        if not isinstance(value['email'],str) or len(value['email'])>254 or not EMAIL_RE.fullmatch(value['email']):raise ValueError('Invalid verification result')
-        if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
-        return value
+        with _global_slot(deadline):
+            value=json.loads(_run_worker(raw,deadline,env))
+            if not isinstance(value,dict) or set(value)!={'email','refresh_token'}:raise ValueError('Invalid verification result')
+            _google_token(value['refresh_token'])
+            if not isinstance(value['email'],str) or len(value['email'])>254 or not EMAIL_RE.fullmatch(value['email']):raise ValueError('Invalid verification result')
+            if time.monotonic()>=deadline:raise TimeoutError('Verification budget exceeded')
+            return value
     except Exception:
         raise VerificationError('Google verification failed') from None
     finally:_SLOTS.release()
