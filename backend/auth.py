@@ -8,6 +8,7 @@ import base64
 import hashlib
 from functools import wraps
 import json
+import math
 import os
 import re
 import threading
@@ -481,10 +482,25 @@ def _issue_token(user_id: int, email: str) -> str:
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
 
+JWT_TOKEN_MAX_CHARS = 4096
+
+
 def verify_token(token: str) -> Optional[dict]:
+    if (not isinstance(token,str) or not 1<=len(token)<=JWT_TOKEN_MAX_CHARS
+            or re.fullmatch(r'[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+',token) is None):
+        return None
     try:
-        return jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-    except jwt.PyJWTError:
+        payload=jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM],
+                           options={'require':['exp','sub','email']})
+        subject=payload['sub'];email=payload['email'];expires=payload['exp']
+        if (not isinstance(subject,str) or re.fullmatch(r'[1-9][0-9]{0,18}',subject) is None
+                or int(subject)>9223372036854775807):return None
+        if (not isinstance(email,str) or len(email)>MAX_CREDENTIAL_EMAIL_CHARS
+                or not EMAIL_RE.fullmatch(email) or any(ord(c)<32 or ord(c)==127 for c in email)):return None
+        email.encode('utf-8')
+        if type(expires) not in (int,float) or isinstance(expires,float) and not math.isfinite(expires):return None
+        return payload
+    except (jwt.PyJWTError,ValueError,TypeError,OverflowError,RecursionError):
         return None
 
 
