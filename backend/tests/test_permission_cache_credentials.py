@@ -102,7 +102,7 @@ def test_unavailable_new_credential_never_falls_back_to_old_allow(app_modules, m
 
 def test_expiration_still_forces_revalidation(app_modules, monkeypatch):
     main, _, _, _ = app_modules;now=[1000];calls=[]
-    monkeypatch.setattr(main.time,'time',lambda:now[0])
+    monkeypatch.setattr(main.time,'monotonic',lambda:now[0])
     monkeypatch.setattr(main,'_check_access',lambda *args:calls.append(True) or main.ACCESS_ALLOWED)
     main._check_access_cached(1,'github','fixture',{'github':OLD})
     now[0]+=main.PERMISSION_CACHE_TTL_SECONDS+1

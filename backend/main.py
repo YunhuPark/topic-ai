@@ -859,6 +859,7 @@ ACCESS_UNAVAILABLE = "unavailable"  # rate limit·서버 오류·타임아웃 �
 
 # 같은 저장소/채널이 여러 문서에 걸쳐 반복 조회되므로 짧게 캐시한다.
 PERMISSION_CACHE_TTL_SECONDS = 300
+PERMISSION_CACHE_MAX_ENTRIES = 4096
 _permission_cache: dict[tuple, tuple[str, float, bytes]] = {}
 _permission_cache_lock = threading.Lock()
 
@@ -1080,6 +1081,13 @@ def _check_access(source: str, resource: str, tokens: dict) -> str:
     return ACCESS_DENIED
 
 
+def _prune_permission_cache(now: float) -> None:
+    """Caller holds the cache lock; no background cleanup task is needed."""
+    for key, entry in list(_permission_cache.items()):
+        if entry[1] <= now:
+            _permission_cache.pop(key, None)
+
+
 def _check_access_cached(user_id: int, source: str, resource: str, tokens: dict) -> str:
     token = tokens.get(source)
     if not isinstance(token, str) or not token:
@@ -1088,10 +1096,14 @@ def _check_access_cached(user_id: int, source: str, resource: str, tokens: dict)
     # this credential. No plaintext token is retained in cache keys or values.
     credential = hashlib.sha256(token.encode("utf-8")).digest()
     key = (user_id, source, resource)
-    now = time.time()
+    now = time.monotonic()
     with _permission_cache_lock:
+        _prune_permission_cache(now)
         cached = _permission_cache.get(key)
         if cached and cached[1] > now and cached[2] == credential:
+            # Dict insertion order provides LRU order without another index.
+            _permission_cache.pop(key)
+            _permission_cache[key] = cached
             return cached[0]
 
     # Bind the probe and its cache stamp to the same captured token even if the
@@ -1101,7 +1113,14 @@ def _check_access_cached(user_id: int, source: str, resource: str, tokens: dict)
     # 일시적 실패는 캐시하지 않는다 — 다음 검색 때 다시 확인해야 복구된 걸 알 수 있다.
     if result != ACCESS_UNAVAILABLE:
         with _permission_cache_lock:
-            _permission_cache[key] = (result, now + PERMISSION_CACHE_TTL_SECONDS, credential)
+            finished = time.monotonic()
+            _prune_permission_cache(finished)
+            deadline = now + PERMISSION_CACHE_TTL_SECONDS
+            if deadline > finished and PERMISSION_CACHE_MAX_ENTRIES > 0:
+                _permission_cache.pop(key, None)
+                while len(_permission_cache) >= PERMISSION_CACHE_MAX_ENTRIES:
+                    _permission_cache.pop(next(iter(_permission_cache)))
+                _permission_cache[key] = (result, deadline, credential)
     return result
 
 
