@@ -112,3 +112,18 @@ def test_http_worker_does_not_survive_request_owner_exit(server,tmp_path):
         assert not running(pid)
     finally:
         if owner.poll() is None:owner.kill();owner.wait(timeout=3)
+
+
+def test_budget_exhausted_during_worker_start_never_sends_request(monkeypatch):
+    import io,http_deadline,process_tree
+    from types import SimpleNamespace
+    clock=iter([0,2]);monkeypatch.setattr(http_deadline,'time',SimpleNamespace(monotonic=lambda:next(clock)))
+    class Process:
+        stdin=io.BytesIO();stdout=io.BytesIO();returncode=None;pid=123
+        def communicate(self,*a,**k):pytest.fail('No request may be sent after startup consumed the budget')
+        def poll(self):return self.returncode
+        def kill(self):self.returncode=-1
+        def wait(self,**kwargs):return self.returncode
+    monkeypatch.setattr(http_deadline.subprocess,'Popen',lambda *a,**k:Process())
+    monkeypatch.setattr(process_tree.ProcessTree,'attach',lambda *a:None)
+    with pytest.raises(requests.Timeout):http_deadline._run_worker({'max_bytes':32768},1)

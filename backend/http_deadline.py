@@ -58,7 +58,9 @@ def _run_worker(payload,deadline):
         if os.name=='nt':
             from process_tree import ProcessTree
             tree=ProcessTree();tree.attach(process)
-        try:output,_=process.communicate(raw,timeout=max(.001,deadline-time.monotonic()))
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise requests.Timeout('HTTP total budget exceeded')
+        try:output,_=process.communicate(raw,timeout=remaining)
         except subprocess.TimeoutExpired:
             process.kill()
             try:process.communicate(timeout=2)
