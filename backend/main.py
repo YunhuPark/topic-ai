@@ -963,34 +963,60 @@ def _check_notion_access(resource_id: str, notion_access_token: str) -> str:
 # Slack은 오류도 200 + {"ok": false, "error": "..."}로 주기 때문에 error 문자열로 구분해야 한다.
 _SLACK_AUTH_ERRORS = {"invalid_auth", "not_authed", "token_revoked", "account_inactive"}
 _SLACK_TRANSIENT_ERRORS = {"ratelimited", "fatal_error", "service_unavailable", "internal_error"}
+SLACK_PERMISSION_MAX_BYTES = 1024 * 1024
+
+
+def _slack_permission_response_hook(response, *_args, **_kwargs):
+    # No error/redirect body is needed. Refuse unexpected compression before
+    # requests/urllib3 can expand it outside the application byte budget.
+    encoding = response.headers.get("Content-Encoding", "").strip().lower()
+    if response.status_code != 200 or encoding not in ("", "identity"):
+        response.close()
+    return response
 
 
 def _check_slack_access(channel_id: str, slack_user_token: str) -> str:
     """이 Slack 계정(사용자 토큰 소유자) 본인이 실제로 이 채널의 메시지를 볼 수 있는지 확인한다.
     공개 채널이라도 멤버가 아니면 conversations.history가 not_in_channel로 실패하므로,
     "채널 존재 여부"가 아니라 "내가 이 토큰으로 이 채널 대화를 읽을 수 있는가"를 그대로 확인하는 셈이다."""
+    resp = None
     try:
         resp = http_requests.get(
             "https://slack.com/api/conversations.history",
-            headers={"Authorization": f"Bearer {slack_user_token}"},
+            headers={"Authorization": f"Bearer {slack_user_token}", "Accept-Encoding": "identity"},
             params={"channel": channel_id, "limit": 1},
-            timeout=10, allow_redirects=False,
+            timeout=10, allow_redirects=False, stream=True,
+            hooks={"response": _slack_permission_response_hook},
         )
         if resp.status_code == 429:
             return ACCESS_UNAVAILABLE
         if resp.status_code != 200:
             return _classify_response(resp)
-        data = resp.json()
-        if data.get("ok"):
+        if resp.headers.get("Content-Encoding", "").strip().lower() not in ("", "identity"):
+            return ACCESS_UNAVAILABLE
+        body = bytearray()
+        for chunk in resp.iter_content(chunk_size=8192):
+            if len(body) + len(chunk) > SLACK_PERMISSION_MAX_BYTES:
+                return ACCESS_UNAVAILABLE
+            body.extend(chunk)
+        data = json.loads(body)
+        if not isinstance(data, dict) or type(data.get("ok")) is not bool:
+            return ACCESS_UNAVAILABLE
+        if data["ok"] is True:
             return ACCESS_ALLOWED
-        error = data.get("error", "")
+        error = data.get("error")
+        if not isinstance(error, str) or not error or len(error) > 128:
+            return ACCESS_UNAVAILABLE
         if error in _SLACK_AUTH_ERRORS:
             return ACCESS_AUTH_FAILED
         if error in _SLACK_TRANSIENT_ERRORS:
             return ACCESS_UNAVAILABLE
         return ACCESS_DENIED  # not_in_channel, channel_not_found 등
-    except (http_requests.RequestException, ValueError):
+    except (http_requests.RequestException, ValueError, RecursionError):
         return ACCESS_UNAVAILABLE
+    finally:
+        if resp is not None:
+            resp.close()
 
 
 def _resource_of(source: str, metadata: dict) -> Optional[str]:
