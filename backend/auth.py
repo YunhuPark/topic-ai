@@ -6,6 +6,7 @@ Phase 6b: 로그인한 계정에 Google 신원을 연결(link_google_account)해
 
 import base64
 import hashlib
+from functools import wraps
 import json
 import os
 import re
@@ -19,6 +20,7 @@ import jwt
 import requests as http_requests
 from dotenv import load_dotenv
 
+from oauth_http import request_json, OAuthResponseError, IDENTITY_RESPONSE_MAX_BYTES
 import db
 from db import get_connection
 from google_link_flow import GoogleLinkStore
@@ -297,53 +299,65 @@ def _account_email(user_id: int) -> str:
         conn.close()
 
 
+OAUTH_RESPONSE_FAILURE = "인증 응답을 확인하지 못했습니다. 다시 시도해 주세요."
+
+
+def _safe_oauth_callback(callback):
+    @wraps(callback)
+    def wrapped(*args, **kwargs):
+        try:
+            return callback(*args, **kwargs)
+        except (OAuthResponseError, ValueError, RecursionError):
+            return {"ok": False, "error": OAUTH_RESPONSE_FAILURE}
+    return wrapped
+
+
+def _oauth_text(value, limit=255):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit or any(ord(c) < 32 or ord(c) == 127 for c in value):
+        raise ValueError("Invalid OAuth identity")
+    value.encode("utf-8")
+    return value
+
+
+def _oauth_object(value):
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ValueError("Invalid OAuth identity")
+    return value
+
+
+def _oauth_access_token(value):
+    if not _valid_refreshed_token(value):
+        raise ValueError("Invalid OAuth credential")
+    return value
+
+
+def _oauth_optional_text(value):
+    return None if value is None or value == "" else _oauth_text(value)
+
+
+@_safe_oauth_callback
 def complete_google_login(code: str, state: str) -> dict:
-    """콜백에서 code+state를 받아 로그인(또는 최초라면 가입)을 완료하고 우리 JWT를 발급한다.
-    실패해도 예외 대신 dict로 반환한다 — 콜백 응답은 항상 postMessage용 HTML을 그려야 해서
-    (팝업 창이므로) 성공/실패 어느 쪽이든 화면을 보여줘야 하기 때문."""
     pending = db.consume_oauth_state(state)
     if not pending or pending["provider"] != "google_login":
         return {"ok": False, "error": "유효하지 않거나 만료된 로그인 요청입니다."}
-
     try:
         client_id, client_secret = _google_oauth_config()
     except AuthError as e:
         return {"ok": False, "error": str(e)}
-
-    token_resp = http_requests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "redirect_uri": GOOGLE_LOGIN_REDIRECT_URI,
-            "grant_type": "authorization_code",
-        },
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    access_token = token_data.get("access_token")
-    if not access_token:
-        return {"ok": False, "error": token_data.get("error_description", "Google 로그인에 실패했습니다.")}
-
-    resp = http_requests.get(
-        GOOGLE_USERINFO_URL, headers={"Authorization": f"Bearer {access_token}"}, timeout=10, allow_redirects=False
-    )
-    if resp.status_code != 200:
-        return {"ok": False, "error": "Google 사용자 정보를 가져오지 못했습니다."}
-    info = resp.json()
-    email = info.get("email")
-    if not isinstance(email, str) or not EMAIL_RE.match(email.strip()):
-        return {"ok": False, "error": "Google 계정에서 이메일을 가져오지 못했습니다."}
-    # Google이 이메일 미인증 계정에도 email 필드를 내려줄 수 있어서 명시적으로 확인한다 —
-    # 여기서 자동 가입되는 계정은 비밀번호 검증이 아예 없는 만큼, 최소한 이메일 소유는
-    # Google이 보증한 것이어야 한다.
-    if info.get("email_verified") is not True or not isinstance(info.get("sub"), str) or not info["sub"].strip():
+    token_data = request_json(http_requests.post, "https://oauth2.googleapis.com/token", data={
+        "client_id": client_id, "client_secret": client_secret, "code": code,
+        "redirect_uri": GOOGLE_LOGIN_REDIRECT_URI, "grant_type": "authorization_code"})
+    access_token = _oauth_access_token(token_data.get("access_token"))
+    info = request_json(http_requests.get, GOOGLE_USERINFO_URL,
+        headers={"Authorization": f"Bearer {access_token}"}, max_bytes=IDENTITY_RESPONSE_MAX_BYTES)
+    email = _oauth_text(info.get("email"), 254).strip().lower()
+    subject = _oauth_text(info.get("sub"))
+    if not EMAIL_RE.fullmatch(email) or info.get("email_verified") is not True:
         return {"ok": False, "error": "Google 계정의 이메일이 아직 인증되지 않았습니다."}
-    email = email.strip().lower()
-
     try:
-        user_id = _get_or_create_google_user(email, str(info["sub"]))
+        user_id = _get_or_create_google_user(email, subject)
     except AuthError as e:
         return {"ok": False, "error": str(e)}
     account_email = _account_email(user_id)
@@ -389,53 +403,35 @@ def _get_or_create_kakao_user(kakao_id: int, email: Optional[str]) -> int:
     return _get_or_create_social_user("kakao", str(kakao_id), email)
 
 
+@_safe_oauth_callback
 def complete_kakao_login(code: str, state: str) -> dict:
     pending = db.consume_oauth_state(state)
     if not pending or pending["provider"] != "kakao_login":
         return {"ok": False, "error": "유효하지 않거나 만료된 로그인 요청입니다."}
-
     try:
         client_id, client_secret = _kakao_oauth_config()
     except AuthError as e:
         return {"ok": False, "error": str(e)}
-
-    token_req_data = {
-        "grant_type": "authorization_code",
-        "client_id": client_id,
-        "redirect_uri": KAKAO_LOGIN_REDIRECT_URI,
-        "code": code,
-    }
+    data = {"grant_type": "authorization_code", "client_id": client_id,
+            "redirect_uri": KAKAO_LOGIN_REDIRECT_URI, "code": code}
     if client_secret:
-        token_req_data["client_secret"] = client_secret
-    token_resp = http_requests.post(
-        "https://kauth.kakao.com/oauth/token",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data=token_req_data,
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    access_token = token_data.get("access_token")
-    if not access_token:
-        return {"ok": False, "error": token_data.get("error_description", "카카오 로그인에 실패했습니다.")}
-
-    resp = http_requests.get(
-        "https://kapi.kakao.com/v2/user/me",
-        headers={"Authorization": f"Bearer {access_token}"},
-        timeout=10, allow_redirects=False,
-    )
-    if resp.status_code != 200:
-        return {"ok": False, "error": "카카오 사용자 정보를 가져오지 못했습니다."}
-    info = resp.json()
+        data["client_secret"] = client_secret
+    token_data = request_json(http_requests.post, "https://kauth.kakao.com/oauth/token",
+        headers={"Content-Type": "application/x-www-form-urlencoded"}, data=data)
+    access_token = _oauth_access_token(token_data.get("access_token"))
+    info = request_json(http_requests.get, "https://kapi.kakao.com/v2/user/me",
+        headers={"Authorization": f"Bearer {access_token}"}, max_bytes=IDENTITY_RESPONSE_MAX_BYTES)
     kakao_id = info.get("id")
-    if type(kakao_id) is not int or kakao_id <= 0:
+    if type(kakao_id) is not int or not 0 < kakao_id <= 9223372036854775807:
         return {"ok": False, "error": "카카오 계정 식별에 실패했습니다."}
-
-    kakao_account = info.get("kakao_account") or {}
-    email = kakao_account.get("email")
-    # 이메일 동의는 받았지만 인증되지 않은 이메일(드묾)은 신뢰하지 않는다.
-    if email and (not isinstance(email, str) or not EMAIL_RE.match(email.strip()) or kakao_account.get("is_email_verified") is not True or kakao_account.get("is_email_valid") is False):
-        email = None
-
+    account = _oauth_object(info.get("kakao_account"));email = account.get("email")
+    if email:
+        try:
+            email = _oauth_text(email, 254)
+            if not EMAIL_RE.fullmatch(email.strip()) or account.get("is_email_verified") is not True or account.get("is_email_valid") is False:
+                email = None
+        except ValueError:
+            email = None
     try:
         user_id = _get_or_create_kakao_user(kakao_id, email)
     except AuthError as e:
@@ -651,55 +647,29 @@ def get_oauth_authorize_url(provider: str, user_id: int) -> str:
     return f"{config['authorize_url']}?{params}"
 
 
+@_safe_oauth_callback
 def complete_oauth_link(provider: str, code: str, state: str) -> dict:
-    """콜백에서 code+state를 받아 실제로 계정을 연결한다. 성공/실패와 무관하게
-    프론트에 알려줄 정보를 dict로 반환한다 (예외 대신 반환값으로 처리 — 콜백 응답은
-    항상 postMessage용 HTML이어야 해서 어느 쪽이든 화면을 그려야 하기 때문)."""
     pending = db.consume_oauth_state(state)
     if not pending or pending["provider"] != provider:
         return {"ok": False, "error": "유효하지 않거나 만료된 연결 요청입니다."}
-
     try:
         config = _oauth_config(provider)
     except AuthError as e:
         return {"ok": False, "error": str(e)}
-
-    token_resp = http_requests.post(
-        config["token_url"],
-        headers={"Accept": "application/json", **config["extra_headers"]},
-        data={
-            "client_id": config["client_id"],
-            "client_secret": config["client_secret"],
-            "code": code,
-            "redirect_uri": config["redirect_uri"],
-            "grant_type": "authorization_code",
-        },
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    access_token = token_data.get("access_token")
-    if not access_token:
-        return {"ok": False, "error": token_data.get("error_description", f"{provider} 토큰 발급에 실패했습니다.")}
-
-    user_resp = http_requests.get(
-        config["user_url"],
+    token_data = request_json(http_requests.post, config["token_url"],
+        headers=config["extra_headers"], data={"client_id": config["client_id"],
+        "client_secret": config["client_secret"], "code": code,
+        "redirect_uri": config["redirect_uri"], "grant_type": "authorization_code"})
+    access_token = _oauth_access_token(token_data.get("access_token"))
+    refresh_token = token_data.get("refresh_token")
+    if refresh_token is not None:
+        _oauth_access_token(refresh_token)
+    info = request_json(http_requests.get, config["user_url"],
         headers={"Authorization": f"Bearer {access_token}", **config["extra_headers"]},
-        timeout=10, allow_redirects=False,
-    )
-    if user_resp.status_code != 200:
-        return {"ok": False, "error": f"{provider} 사용자 정보를 가져오지 못했습니다."}
-
-    login = user_resp.json().get(config["login_field"])
-    if not login:
-        return {"ok": False, "error": f"{provider} 사용자 정보를 가져오지 못했습니다."}
-
-    # GitLab access token은 기본 2시간이면 만료되므로 refresh_token을 반드시 같이 저장해야 한다
-    # (예전엔 버려서, 연동 두 시간 뒤부터 그 소스 문서가 조용히 검색에서 사라졌다).
-    db.link_account(
-        pending["user_id"], provider, login,
-        access_token=access_token,
-        refresh_token=token_data.get("refresh_token"),
-    )
+        max_bytes=IDENTITY_RESPONSE_MAX_BYTES)
+    login = _oauth_text(info.get(config["login_field"]))
+    db.link_account(pending["user_id"], provider, login,
+        access_token=access_token, refresh_token=refresh_token)
     _sync_after_link_background(provider, access_token, pending["user_id"])
     return {"ok": True, "login": login, "synced": None}
 
@@ -766,57 +736,38 @@ def get_slack_authorize_url(user_id: int) -> str:
     return f"https://slack.com/oauth/v2/authorize?{params}"
 
 
+@_safe_oauth_callback
 def complete_slack_link(code: str, state: str) -> dict:
-    """GitHub/GitLab과 응답 형태가 달라(access_token이 최상위가 아니라 authed_user 아래에 있고,
-    별도의 /user 엔드포인트도 없음) 공용 OAUTH_PROVIDERS 흐름에 억지로 맞추지 않고 따로 처리한다."""
     pending = db.consume_oauth_state(state)
     if not pending or pending["provider"] != "slack":
         return {"ok": False, "error": "유효하지 않거나 만료된 연결 요청입니다."}
-
     try:
         client_id, client_secret = _slack_oauth_config()
     except AuthError as e:
         return {"ok": False, "error": str(e)}
-
-    token_resp = http_requests.post(
-        "https://slack.com/api/oauth.v2.access",
-        data={
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "code": code,
-            "redirect_uri": SLACK_OAUTH_REDIRECT_URI,
-        },
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    if not token_data.get("ok"):
-        return {"ok": False, "error": token_data.get("error", "Slack 토큰 발급에 실패했습니다.")}
-
-    authed_user = token_data.get("authed_user", {})
-    user_access_token = authed_user.get("access_token")
-    slack_user_id = authed_user.get("id")
-    if not user_access_token or not slack_user_id:
-        return {"ok": False, "error": "Slack 사용자 토큰을 받지 못했습니다. User Token Scopes가 설정됐는지 확인하세요."}
-
-    display_name = slack_user_id
+    token_data = request_json(http_requests.post, "https://slack.com/api/oauth.v2.access", data={
+        "client_id": client_id, "client_secret": client_secret, "code": code,
+        "redirect_uri": SLACK_OAUTH_REDIRECT_URI})
+    if token_data.get("ok") is not True:
+        return {"ok": False, "error": OAUTH_RESPONSE_FAILURE}
+    user = _oauth_object(token_data.get("authed_user"))
+    access_token = _oauth_access_token(user.get("access_token"))
+    user_id = _oauth_text(user.get("id"));display_name = user_id
     try:
         bot_token = os.getenv("SLACK_BOT_TOKEN")
         if bot_token:
-            info_resp = http_requests.get(
-                "https://slack.com/api/users.info",
-                headers={"Authorization": f"Bearer {bot_token}"},
-                params={"user": slack_user_id},
-                timeout=10, allow_redirects=False,
-            )
-            info_data = info_resp.json() if info_resp.status_code == 200 else {}
-            if info_data.get("ok"):
-                profile = info_data.get("user", {})
-                display_name = profile.get("real_name") or profile.get("name") or slack_user_id
-    except http_requests.RequestException:
-        pass
-
-    db.link_account(pending["user_id"], "slack", display_name, access_token=user_access_token)
-    _sync_after_link_background("slack", user_access_token, pending["user_id"])
+            info = request_json(http_requests.get, "https://slack.com/api/users.info",
+                headers={"Authorization": f"Bearer {bot_token}"}, params={"user": user_id},
+                max_bytes=IDENTITY_RESPONSE_MAX_BYTES)
+            if info.get("ok") is True:
+                profile = _oauth_object(info.get("user"))
+                if profile.get("id", user_id) != user_id:
+                    raise ValueError("Different Slack profile")
+                display_name = _oauth_optional_text(profile.get("real_name")) or _oauth_optional_text(profile.get("name")) or user_id
+    except (OAuthResponseError, ValueError, RecursionError):
+        pass  # Optional display metadata cannot invalidate the verified token.
+    db.link_account(pending["user_id"], "slack", display_name, access_token=access_token)
+    _sync_after_link_background("slack", access_token, pending["user_id"])
     return {"ok": True, "login": display_name, "synced": None}
 
 
@@ -845,43 +796,24 @@ def get_notion_authorize_url(user_id: int) -> str:
     return f"https://api.notion.com/v1/oauth/authorize?{params}"
 
 
+@_safe_oauth_callback
 def complete_notion_link(code: str, state: str) -> dict:
-    """Notion 토큰 교환은 Basic Auth(client_id:client_secret)를 쓰고 신원 정보가 응답 안에
-    바로 포함돼 있어서(별도 /user 엔드포인트 호출 불필요) GitHub/GitLab 공용 흐름과도,
-    Slack과도 모양이 또 달라 독립적으로 구현한다."""
     pending = db.consume_oauth_state(state)
     if not pending or pending["provider"] != "notion":
         return {"ok": False, "error": "유효하지 않거나 만료된 연결 요청입니다."}
-
     try:
         client_id, client_secret = _notion_oauth_config()
     except AuthError as e:
         return {"ok": False, "error": str(e)}
-
     basic = base64.b64encode(f"{client_id}:{client_secret}".encode()).decode()
-    token_resp = http_requests.post(
-        "https://api.notion.com/v1/oauth/token",
+    token_data = request_json(http_requests.post, "https://api.notion.com/v1/oauth/token",
         headers={"Authorization": f"Basic {basic}", "Content-Type": "application/json"},
-        json={
-            "grant_type": "authorization_code",
-            "code": code,
-            "redirect_uri": NOTION_OAUTH_REDIRECT_URI,
-        },
-        timeout=10, allow_redirects=False,
-    )
-    token_data = token_resp.json() if token_resp.status_code == 200 else {}
-    access_token = token_data.get("access_token")
-    if not access_token:
-        return {"ok": False, "error": token_data.get("message", "Notion 토큰 발급에 실패했습니다.")}
-
-    owner_user = (token_data.get("owner") or {}).get("user") or {}
-    display_name = (
-        owner_user.get("name")
-        or (owner_user.get("person") or {}).get("email")
-        or token_data.get("workspace_name")
-        or "Notion 사용자"
-    )
-
+        json={"grant_type": "authorization_code", "code": code, "redirect_uri": NOTION_OAUTH_REDIRECT_URI})
+    access_token = _oauth_access_token(token_data.get("access_token"))
+    owner = _oauth_object(token_data.get("owner"));user = _oauth_object(owner.get("user"))
+    person = _oauth_object(user.get("person"))
+    display_name = (_oauth_optional_text(user.get("name")) or _oauth_optional_text(person.get("email"))
+                    or _oauth_optional_text(token_data.get("workspace_name")) or "Notion 사용자")
     db.link_account(pending["user_id"], "notion", display_name, access_token=access_token)
     _sync_after_link_background("notion", access_token, pending["user_id"])
     return {"ok": True, "login": display_name, "synced": None}

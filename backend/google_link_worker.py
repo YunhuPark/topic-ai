@@ -2,6 +2,7 @@
 from pathlib import Path
 import json,os,re,subprocess,sys,time,threading
 import requests
+from oauth_http import request_json
 
 WORKER_PATH=Path(__file__).resolve()
 VERIFY_TIMEOUT=45
@@ -14,20 +15,7 @@ class VerificationError(RuntimeError):
 
 
 def _google_json(call,url,*,deadline,**kwargs):
-    if time.monotonic()>=deadline:raise ValueError('Verification deadline exceeded')
-    response=call(url,timeout=10,allow_redirects=False,stream=True,**kwargs)
-    try:
-        if response.status_code!=200:raise ValueError('Google request rejected')
-        body=bytearray()
-        for chunk in response.iter_content(chunk_size=8192):
-            if time.monotonic()>=deadline:raise ValueError('Verification deadline exceeded')
-            if len(body)+len(chunk)>32768:raise ValueError('Google response too large')
-            body.extend(chunk)
-        value=json.loads(body)
-        if time.monotonic()>=deadline:raise ValueError('Verification deadline exceeded')
-        if not isinstance(value,dict):raise ValueError('Invalid Google response')
-        return value
-    finally:response.close()
+    return request_json(call,url,deadline=deadline,**kwargs)
 
 
 def _google_scopes(value):
