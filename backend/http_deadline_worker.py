@@ -30,14 +30,26 @@ def execute(payload):
             for key in ('trust_env','verify','cert','proxies','params'):setattr(session,key,state[key])
             if state.get('auth') is not None:session.auth=tuple(state['auth'])
         options=payload['options'];headers={**options.pop('headers',{}),'Accept-Encoding':'identity'}
-        response=session.request(payload['method'],payload['url'],headers=headers,timeout=10,
-            allow_redirects=False,stream=True,hooks={'response':close_headers},**options)
+        recovery=payload.get('recovery')
+        if recovery is not None:
+            import refresh_recovery
+            refresh_recovery.started(recovery)
+        try:
+            response=session.request(payload['method'],payload['url'],headers=headers,timeout=10,
+                allow_redirects=False,stream=True,hooks={'response':close_headers},**options)
+        except requests.ConnectTimeout:
+            if recovery is not None:refresh_recovery.not_sent(recovery)
+            raise
         try:
             body=bytearray()
             if not status_only and response.status_code==200 and response.headers.get('Content-Encoding','').strip().lower() in ('','identity'):
                 for chunk in response.iter_content(chunk_size=8192):
                     if len(body)+len(chunk)>cap:raise ValueError('Response too large')
                     body.extend(chunk)
+            if recovery is not None:
+                value=json.loads(body)
+                if not isinstance(value,dict) or 'error' in value:raise ValueError('Invalid refresh response')
+                refresh_recovery.received(recovery,value.get('access_token'),value.get('refresh_token'))
             headers={key:value for key,value in response.headers.items() if key.lower() in {'content-encoding','content-type','x-ratelimit-remaining'}}
             return {'ok':True,'status':response.status_code,'headers':headers,'body':base64.b64encode(body).decode()}
         finally:response.close()

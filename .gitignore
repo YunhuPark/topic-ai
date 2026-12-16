@@ -50,3 +50,6 @@ cookies.txt
 *.key
 token*.json
 credentials*.json
+
+# Local process locks and encrypted OAuth refresh recovery records
+.topic-runtime-locks/

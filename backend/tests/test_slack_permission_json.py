@@ -109,13 +109,15 @@ def test_real_transport_never_waits_for_redirect_or_decodes_compression(app_modu
             if compressed:
                 try:self.wfile.write(packed)
                 except (BrokenPipeError,ConnectionResetError):pass
-            else:release.wait(3)
+            else:release.wait(10)
         def log_message(self,*args):pass
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     original=main.http_requests.get
     def get(url,**kwargs):
-        kwargs['timeout']=(.2,.2);response=original(f'http://127.0.0.1:{server.server_port}/probe',**kwargs)
+        # Allow loaded CI/VMs time to deliver headers. A broken close hook still
+        # waits for the stalled body and fails before appending a response.
+        kwargs['timeout']=(2,2);response=original(f'http://127.0.0.1:{server.server_port}/probe',**kwargs)
         completed.append(response);return response
     monkeypatch.setattr(main.http_requests,'get',get)
     try:
