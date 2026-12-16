@@ -31,7 +31,8 @@ def _google_scopes(value):
 
 
 def _google_token(value):
-    if not isinstance(value,str) or not 1<=len(value)<=4096 or any(ord(c)<=32 or ord(c)==127 for c in value):
+    if (not isinstance(value,str) or not 1<=len(value)<=4096 or value.startswith('enc:v1:')
+            or any(not 33<=ord(c)<=126 for c in value)):
         raise ValueError('Invalid Google credential')
     return value
 
