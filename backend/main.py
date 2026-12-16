@@ -8,6 +8,7 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 
 import asyncio
 import html
+import hashlib
 import json
 import os
 import re
@@ -858,7 +859,7 @@ ACCESS_UNAVAILABLE = "unavailable"  # rate limit·서버 오류·타임아웃 �
 
 # 같은 저장소/채널이 여러 문서에 걸쳐 반복 조회되므로 짧게 캐시한다.
 PERMISSION_CACHE_TTL_SECONDS = 300
-_permission_cache: dict[tuple, tuple[str, float]] = {}
+_permission_cache: dict[tuple, tuple[str, float, bytes]] = {}
 _permission_cache_lock = threading.Lock()
 
 
@@ -1080,19 +1081,27 @@ def _check_access(source: str, resource: str, tokens: dict) -> str:
 
 
 def _check_access_cached(user_id: int, source: str, resource: str, tokens: dict) -> str:
+    token = tokens.get(source)
+    if not isinstance(token, str) or not token:
+        return ACCESS_DENIED
+    # Keep the existing per-resource slot, but only reuse decisions made with
+    # this credential. No plaintext token is retained in cache keys or values.
+    credential = hashlib.sha256(token.encode("utf-8")).digest()
     key = (user_id, source, resource)
     now = time.time()
     with _permission_cache_lock:
         cached = _permission_cache.get(key)
-        if cached and cached[1] > now:
+        if cached and cached[1] > now and cached[2] == credential:
             return cached[0]
 
-    result = _check_access(source, resource, tokens)
+    # Bind the probe and its cache stamp to the same captured token even if the
+    # caller updates its token mapping while this network request is running.
+    result = _check_access(source, resource, {source: token})
 
     # 일시적 실패는 캐시하지 않는다 — 다음 검색 때 다시 확인해야 복구된 걸 알 수 있다.
     if result != ACCESS_UNAVAILABLE:
         with _permission_cache_lock:
-            _permission_cache[key] = (result, now + PERMISSION_CACHE_TTL_SECONDS)
+            _permission_cache[key] = (result, now + PERMISSION_CACHE_TTL_SECONDS, credential)
     return result
 
 
