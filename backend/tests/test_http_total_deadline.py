@@ -1,10 +1,14 @@
 import json
 import threading
 import time
+import sys
+from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 
 import pytest
 import requests
+
+sys.path.insert(0,str(Path(__file__).parents[1]))
 
 
 @pytest.fixture
