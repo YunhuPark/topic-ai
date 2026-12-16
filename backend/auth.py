@@ -136,8 +136,8 @@ def _sync_after_link(provider: str, stored_token: str, user_id: int) -> Optional
         from sync_supervisor import sync_user
         return sync_user(provider, stored_token, user_id, status_callback=rag_pipeline._set_sync_status,
                          refresh_google=provider == "google")
-    except Exception as e:
-        print(f"{provider} 문서 동기화 실패: {e}")
+    except Exception:
+        print("연동 후 문서 동기화 실패")
         return None
 
 

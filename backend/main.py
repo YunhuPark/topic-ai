@@ -258,8 +258,8 @@ def _title_match_candidates(vectorstore, query: str, exclude_base_ids: set[str])
                 include=["metadatas", "documents"],
                 limit=SEARCH_TITLE_RESCUE_FETCH_LIMIT,
             )
-        except Exception as e:
-            print(f"[검색] 제목/본문 일치 조회 실패(건너뜀): {e}")
+        except Exception:
+            print("[검색] 제목/본문 일치 조회 실패(건너뜀)")
             continue
         for meta, content in zip(found.get("metadatas") or [], found.get("documents") or []):
             doc_id = (meta or {}).get("id")
@@ -449,9 +449,9 @@ def unlink_account(provider: str, authorization: Optional[str] = Header(None)):
     try:
         removed = rag_pipeline.remove_user_documents(provider, user["id"])
         print(f"[연동 해제] user_id={user['id']} provider={provider} 문서 {removed}개 정리")
-    except Exception as e:
+    except Exception:
         # 문서 정리가 실패해도 연동 해제 자체는 이미 끝났다 (다음 정리 때 걸린다)
-        print(f"[연동 해제] 문서 정리 실패 user_id={user['id']} provider={provider}: {e}")
+        print("[연동 해제] 문서 정리 실패")
     return db.get_linked_accounts(user["id"])
 
 
@@ -1440,11 +1440,11 @@ def search_documents(
 
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         # 예전엔 여기서 mock 문서를 반환해서, 백엔드가 고장난 상황이 "가짜 사내 문서"로 보였다.
         # 실패는 실패로 알린다.
-        print(f"검색 중 에러: {e}")
-        raise HTTPException(status_code=500, detail="검색 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.")
+        print("검색 처리 실패")
+        raise HTTPException(status_code=500, detail="검색 처리 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.") from None
 
 
 @app.post("/api/v1/summarize-document", response_model=Summary)
