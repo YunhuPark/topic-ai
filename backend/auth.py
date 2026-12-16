@@ -25,6 +25,7 @@ from oauth_http import request_json, OAuthResponseError, IDENTITY_RESPONSE_MAX_B
 import db
 import runtime_locks
 import http_deadline
+import refresh_recovery
 from db import get_connection
 from google_link_flow import GoogleLinkStore
 from google_link_worker import run_verification as _run_google_verification
@@ -546,11 +547,11 @@ def _valid_refreshed_token(value) -> bool:
             and all(33 <= ord(character) <= 126 for character in value))
 
 
-def _request_refreshed_tokens(url: str, *, data: dict, headers=None, deadline=None) -> tuple[str, Optional[str]]:
+def _request_refreshed_tokens(url: str, *, data: dict, headers=None, deadline=None,recovery=None) -> tuple[str, Optional[str]]:
     response = http_deadline.request(http_requests.post,
         url, data=data, headers={**(headers or {}), "Accept": "application/json", "Accept-Encoding": "identity"},
         timeout=10, allow_redirects=False, stream=True, hooks={"response": _refresh_response_hook},
-        max_bytes=REFRESH_RESPONSE_MAX_BYTES,deadline=deadline,
+        max_bytes=REFRESH_RESPONSE_MAX_BYTES,deadline=deadline,recovery=recovery,
     )
     try:
         if response.status_code != 200 or response.headers.get("Content-Encoding", "").strip().lower() not in ("", "identity"):
@@ -703,14 +704,39 @@ def refresh_provider_access_token(user_id: int, provider: str, failed_access_tok
         with runtime_locks.acquire(db.DB_PATH,f'refresh:{user_id}:{provider}',deadline=deadline):
             current=db.get_refresh_snapshot(user_id,provider)
             if current!=snapshot:return newer(current)
-            access_token,new_refresh_token=_request_refreshed_tokens(config['token_url'],
-                headers={"Accept":"application/json",**config['extra_headers']},
-                data={'client_id':config['client_id'],'client_secret':config['client_secret'],
-                      'refresh_token':db.dec(snapshot['refresh_token']),'grant_type':'refresh_token',
-                      'redirect_uri':config['redirect_uri']},deadline=deadline)
-            if db.save_refresh_if_unchanged(user_id,provider,snapshot,access_token,new_refresh_token,deadline=deadline):
-                return access_token
-            return newer(db.get_refresh_snapshot(user_id,provider))
+            recovery=refresh_recovery.context(db.DB_PATH,user_id,provider,snapshot)
+            def resume():
+                value=refresh_recovery.read(recovery)
+                if value is None:return False,None
+                if value['snapshot']!=recovery['snapshot']:
+                    refresh_recovery.discard(recovery,stale=True);return False,None
+                if value['state']=='inflight':return True,None
+                if db.save_refresh_if_unchanged(user_id,provider,snapshot,value['access_token'],value.get('refresh_token'),deadline=deadline):
+                    refresh_recovery.discard(recovery);return True,value['access_token']
+                latest=db.get_refresh_snapshot(user_id,provider)
+                if latest!=snapshot:refresh_recovery.discard(recovery)
+                return True,newer(latest)
+            handled,result=resume()
+            if handled:return result
+            try:
+                access_token,new_refresh_token=_request_refreshed_tokens(config['token_url'],
+                    headers={"Accept":"application/json",**config['extra_headers']},
+                    data={'client_id':config['client_id'],'client_secret':config['client_secret'],
+                          'refresh_token':db.dec(snapshot['refresh_token']),'grant_type':'refresh_token',
+                          'redirect_uri':config['redirect_uri']},deadline=deadline,recovery=recovery)
+                refresh_recovery.received(recovery,access_token,new_refresh_token)
+                if db.save_refresh_if_unchanged(user_id,provider,snapshot,access_token,new_refresh_token,deadline=deadline):
+                    refresh_recovery.discard(recovery);return access_token
+                latest=db.get_refresh_snapshot(user_id,provider)
+                if latest!=snapshot:refresh_recovery.discard(recovery)
+                return newer(latest)
+            except (http_requests.RequestException,ValueError,RecursionError,TimeoutError,OSError):
+                latest=db.get_refresh_snapshot(user_id,provider)
+                if latest!=snapshot:
+                    refresh_recovery.discard(recovery);return newer(latest)
+                handled,result=resume()
+                if handled:return result
+                return newer(latest)
     except (http_requests.RequestException, ValueError, RecursionError, TimeoutError, OSError, AuthError):
         print(f"{provider} 토큰 갱신 실패: 유효한 응답을 받지 못했습니다.")
         return newer(db.get_refresh_snapshot(user_id,provider))

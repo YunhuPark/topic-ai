@@ -89,7 +89,7 @@ def _run_worker(payload,deadline):
         except subprocess.TimeoutExpired:pass
 
 
-def request(call,url,*,max_bytes,status_only=False,deadline=None,**kwargs):
+def request(call,url,*,max_bytes,status_only=False,deadline=None,recovery=None,**kwargs):
     started=time.monotonic();limit=started+HTTP_TOTAL_SECONDS
     if deadline is not None:limit=min(limit,deadline)
     if time.monotonic()>=limit:raise requests.Timeout('HTTP total budget exceeded')
@@ -98,13 +98,19 @@ def request(call,url,*,max_bytes,status_only=False,deadline=None,**kwargs):
     # isolated verification worker already owns a hard45s process deadline;
     # avoid spawning descendants that could outlive that supervisor.
     if method is None or os.getenv('TOPIC_HTTP_WITHIN_VERIFY_WORKER')=='1':
-        return call(url,**kwargs)
+        if recovery is not None:
+            import refresh_recovery
+            refresh_recovery.started(recovery)
+        try:return call(url,**kwargs)
+        except requests.ConnectTimeout:
+            if recovery is not None:refresh_recovery.not_sent(recovery)
+            raise
     options={key:value for key,value in kwargs.items() if key not in {'hooks','stream','allow_redirects','timeout'}}
     state=None
     if session is not None:
         state={'headers':dict(session.headers),'cookies':session.cookies.get_dict(),'trust_env':session.trust_env,
                'verify':session.verify,'cert':session.cert,'proxies':session.proxies,'auth':session.auth,'params':session.params}
-    payload={'method':method,'url':url,'options':options,'max_bytes':max_bytes,'status_only':status_only,'session':state,'parent_pid':os.getpid()}
+    payload={'method':method,'url':url,'options':options,'max_bytes':max_bytes,'status_only':status_only,'session':state,'parent_pid':os.getpid(),'recovery':recovery}
     try:
         with _slot(limit):return _run_worker(payload,limit)
     except requests.RequestException:raise
