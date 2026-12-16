@@ -6,6 +6,7 @@ Phase 6b: 로그인한 계정에 Google 신원을 연결(link_google_account)해
 
 import base64
 import hashlib
+import json
 import os
 import re
 import threading
@@ -528,23 +529,64 @@ def get_google_authorize_url(user_id: int) -> str:
     return f"https://accounts.google.com/o/oauth2/v2/auth?{params}"
 
 
+REFRESH_RESPONSE_MAX_BYTES = 32768
+REFRESH_TOKEN_MAX_CHARS = 4096
+
+
+def _refresh_response_hook(response, *_args, **_kwargs):
+    # Close rejected responses at headers, before requests prepares redirect
+    # bookkeeping or a decoder expands an unsolicited compressed body.
+    encoding = response.headers.get("Content-Encoding", "").strip().lower()
+    if response.status_code != 200 or encoding not in ("", "identity"):
+        response.close()
+    return response
+
+
+def _valid_refreshed_token(value) -> bool:
+    return (isinstance(value, str) and 1 <= len(value) <= REFRESH_TOKEN_MAX_CHARS
+            and all(33 <= ord(character) <= 126 for character in value))
+
+
+def _request_refreshed_tokens(url: str, *, data: dict, headers=None) -> tuple[str, Optional[str]]:
+    response = http_requests.post(
+        url, data=data, headers={**(headers or {}), "Accept": "application/json", "Accept-Encoding": "identity"},
+        timeout=10, allow_redirects=False, stream=True, hooks={"response": _refresh_response_hook},
+    )
+    try:
+        if response.status_code != 200 or response.headers.get("Content-Encoding", "").strip().lower() not in ("", "identity"):
+            raise ValueError("Invalid token refresh response")
+        body = bytearray()
+        for chunk in response.iter_content(chunk_size=8192):
+            if len(body) + len(chunk) > REFRESH_RESPONSE_MAX_BYTES:
+                raise ValueError("Invalid token refresh response")
+            body.extend(chunk)
+        value = json.loads(body)
+        if not isinstance(value, dict) or "error" in value:
+            raise ValueError("Invalid token refresh response")
+        access = value.get("access_token")
+        refresh = value.get("refresh_token")
+        if not _valid_refreshed_token(access) or (refresh is not None and not _valid_refreshed_token(refresh)):
+            raise ValueError("Invalid token refresh response")
+        return access, refresh
+    finally:
+        response.close()
+
+
 def refresh_google_access_token(refresh_token: str) -> str:
     """서버에 저장해둔 refresh_token으로 Drive API 호출에 쓸 짧은 수명의 access_token을 새로 발급받는다.
     검색 시점 권한 확인, 백그라운드 자동 재동기화 둘 다 여기를 거친다."""
-    resp = http_requests.post(
-        "https://oauth2.googleapis.com/token",
-        data={
-            "client_id": os.getenv("GOOGLE_OAUTH_CLIENT_ID"),
-            "client_secret": os.getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
-            "refresh_token": refresh_token,
-            "grant_type": "refresh_token",
-        },
-        timeout=10, allow_redirects=False,
-    )
-    data = resp.json() if resp.status_code == 200 else {}
-    access_token = data.get("access_token")
-    if not access_token:
-        raise AuthError("Google access token 갱신에 실패했습니다. 다시 연결해 주세요.")
+    try:
+        access_token, _ = _request_refreshed_tokens(
+            "https://oauth2.googleapis.com/token",
+            data={
+                "client_id": os.getenv("GOOGLE_OAUTH_CLIENT_ID"),
+                "client_secret": os.getenv("GOOGLE_OAUTH_CLIENT_SECRET"),
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+        )
+    except (http_requests.RequestException, ValueError, RecursionError):
+        raise AuthError("Google access token 갱신에 실패했습니다. 다시 연결해 주세요.") from None
     return access_token
 
 
@@ -681,7 +723,7 @@ def refresh_provider_access_token(user_id: int, provider: str) -> Optional[str]:
         return None
 
     try:
-        resp = http_requests.post(
+        access_token, new_refresh_token = _request_refreshed_tokens(
             config["token_url"],
             headers={"Accept": "application/json", **config["extra_headers"]},
             data={
@@ -691,20 +733,13 @@ def refresh_provider_access_token(user_id: int, provider: str) -> Optional[str]:
                 "grant_type": "refresh_token",
                 "redirect_uri": config["redirect_uri"],
             },
-            timeout=10, allow_redirects=False,
         )
-        data = resp.json() if resp.status_code == 200 else {}
-    except (http_requests.RequestException, ValueError) as e:
-        print(f"{provider} 토큰 갱신 실패: {e}")
-        return None
-
-    access_token = data.get("access_token")
-    if not access_token:
-        print(f"{provider} 토큰 갱신 실패: {data.get('error_description') or data.get('error') or '응답에 토큰 없음'}")
+    except (http_requests.RequestException, ValueError, RecursionError):
+        print(f"{provider} 토큰 갱신 실패: 유효한 응답을 받지 못했습니다.")
         return None
 
     # GitLab은 갱신할 때마다 refresh_token도 새로 준다(1회용) — 같이 저장해야 다음 갱신이 된다.
-    db.update_tokens(user_id, provider, access_token, data.get("refresh_token"))
+    db.update_tokens(user_id, provider, access_token, new_refresh_token)
     return access_token
 
 

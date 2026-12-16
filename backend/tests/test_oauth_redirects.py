@@ -62,7 +62,8 @@ def test_all_token_paths_disable_redirects_and_never_parse_redirect_json(app_mod
         calls.append(kwargs)
         assert kwargs.get('allow_redirects') is False
         assert kwargs['timeout'] == 10
-        return types.SimpleNamespace(status_code=status, ok=True, json=lambda: pytest.fail('redirect JSON must not be trusted'))
+        return types.SimpleNamespace(status_code=status, ok=True, headers={}, close=lambda:None,
+                                     json=lambda: pytest.fail('redirect JSON must not be trusted'))
 
     monkeypatch.setattr(auth.http_requests, 'post', post)
     try:
@@ -115,7 +116,8 @@ def test_successful_refresh_keeps_existing_token_contract(app_modules, monkeypat
     _, auth, _, _ = app_modules
     def post(url, **kwargs):
         assert kwargs['allow_redirects'] is False
-        return types.SimpleNamespace(status_code=200, ok=True, json=lambda: {'access_token': 'fixture-access'})
+        return types.SimpleNamespace(status_code=200, ok=True, headers={}, close=lambda:None,
+                                     iter_content=lambda **kw:iter([b'{"access_token":"fixture-access"}']))
     monkeypatch.setattr(auth.http_requests, 'post', post)
     assert auth.refresh_google_access_token('fixture-refresh') == 'fixture-access'
 
