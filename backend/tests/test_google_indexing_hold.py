@@ -128,7 +128,7 @@ def test_real_oauth_callback_verifies_without_scheduling_or_persisting(app_modul
     auth.signup('fixture@example.invalid','fixture-password-123')
     state=parse_qs(urlsplit(auth.get_google_authorize_url(1)).query)['state'][0]
     def response(body):
-        return SimpleNamespace(status_code=200,iter_content=lambda **k:iter([json.dumps(body).encode()]),close=lambda:None)
+        return SimpleNamespace(status_code=200,headers={},iter_content=lambda **k:iter([json.dumps(body).encode()]),close=lambda:None)
     monkeypatch.setattr(auth.http_requests,'post',lambda *a,**k:response({'access_token':'synthetic','refresh_token':'synthetic','scope':auth.GOOGLE_DRIVE_SCOPE}))
     monkeypatch.setattr(auth.http_requests,'get',lambda url,**k:response({'files':[]} if url.endswith('/drive/v3/files') else {'email':'fixture@example.invalid','email_verified':True,'sub':'synthetic-subject'}))
     monkeypatch.setattr(auth,'_sync_after_link_background',lambda *a:pytest.fail('callback must not schedule sync'))

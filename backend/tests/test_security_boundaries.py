@@ -1,13 +1,17 @@
 import types
+import json
 import pytest
+
+
+def oauth_response(value):
+    return types.SimpleNamespace(status_code=200,headers={},close=lambda:None,
+        iter_content=lambda **kw:iter([json.dumps(value).encode()]))
 
 
 def google_login(auth, db, email, subject):
     from unittest.mock import patch
-    exchange = types.SimpleNamespace(status_code=200, ok=True, json=lambda: {"access_token": "test-access"})
-    identity = types.SimpleNamespace(status_code=200, json=lambda: {
-        "email": email, "sub": subject, "email_verified": True,
-    })
+    exchange = oauth_response({"access_token": "test-access"})
+    identity = oauth_response({"email": email, "sub": subject, "email_verified": True})
     with patch.object(auth.http_requests, "post", return_value=exchange), patch.object(auth.http_requests, "get", return_value=identity):
         return auth.complete_google_login("test-code", db.create_oauth_state(0, "google_login"))
 
@@ -113,8 +117,8 @@ def test_kakao_subject_stays_bound_after_email_is_provided(app_modules):
 ])
 def test_google_rejects_unverified_or_missing_subject(app_modules, monkeypatch, claims):
     _, auth, db, _ = app_modules
-    monkeypatch.setattr(auth.http_requests, "post", lambda *a, **k: types.SimpleNamespace(status_code=200, ok=True, json=lambda: {"access_token": "test"}))
-    monkeypatch.setattr(auth.http_requests, "get", lambda *a, **k: types.SimpleNamespace(status_code=200, json=lambda: claims))
+    monkeypatch.setattr(auth.http_requests, "post", lambda *a, **k: oauth_response({"access_token": "test"}))
+    monkeypatch.setattr(auth.http_requests, "get", lambda *a, **k: oauth_response(claims))
     assert auth.complete_google_login("code", db.create_oauth_state(0, "google_login"))["ok"] is False
 
 

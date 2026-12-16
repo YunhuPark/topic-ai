@@ -13,6 +13,7 @@ import pytest
 class Response:
     def __init__(self, body=None, status=200, raw=None):
         self.status_code=status
+        self.headers={}
         self.content=raw if raw is not None else json.dumps(body).encode()
         self.closed=False
     def iter_content(self, chunk_size=8192):
@@ -199,6 +200,15 @@ def test_slow_stream_cannot_extend_overall_verification_deadline(flow,monkeypatc
     response.iter_content=chunks
     monkeypatch.setattr(flow.auth.http_requests,'post',lambda *a,**k:response)
     assert not verify(flow)['ok'] and response.closed
+
+
+@pytest.mark.parametrize('encoding',['gzip','br'])
+def test_google_verification_refuses_unrequested_compression_before_decode(flow,monkeypatch,encoding):
+    response=Response(flow.data['code']);response.headers['Content-Encoding']=encoding
+    response.iter_content=lambda **kw:pytest.fail('Compressed verification body must not be decoded')
+    monkeypatch.setattr(flow.auth.http_requests,'post',lambda *a,**k:response)
+    before=dump(flow.db)
+    assert not verify(flow)['ok'] and response.closed and dump(flow.db)==before
 
 
 def test_authenticated_api_save_is_explicit_and_does_not_sync(flow):

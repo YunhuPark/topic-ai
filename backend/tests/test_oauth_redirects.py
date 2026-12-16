@@ -132,14 +132,17 @@ def test_identity_calls_reject_redirect_payloads_without_following(app_modules, 
     monkeypatch.setattr(db, 'link_account', lambda *args, **kwargs: linked.append((args, kwargs)))
     token = {'access_token': 'fixture-access', 'refresh_token': 'fixture-refresh',
              'ok': True, 'authed_user': {'access_token': 'fixture-user', 'id': 'fixture-id'}}
-    monkeypatch.setattr(auth.http_requests, 'post', lambda *args, **kwargs: types.SimpleNamespace(status_code=200, ok=True, json=lambda: token))
+    monkeypatch.setattr(auth.http_requests, 'post', lambda *args, **kwargs: types.SimpleNamespace(
+        status_code=200, ok=True, headers={}, close=lambda:None,
+        json=lambda:token, iter_content=lambda **kw:iter([json.dumps(token).encode()])))
     calls = []
 
     def get(url, **kwargs):
         calls.append(kwargs)
         assert kwargs.get('allow_redirects') is False
         assert kwargs['timeout'] == 10
-        return types.SimpleNamespace(status_code=status, ok=True, json=lambda: pytest.fail('identity redirect must not be parsed'))
+        return types.SimpleNamespace(status_code=status, ok=True, headers={}, close=lambda:None,
+                                     json=lambda: pytest.fail('identity redirect must not be parsed'))
 
     monkeypatch.setattr(auth.http_requests, 'get', get)
     result = invoke(auth, db, mode, monkeypatch)
