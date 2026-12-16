@@ -103,7 +103,8 @@ def test_http_worker_does_not_survive_request_owner_exit(server,tmp_path):
             code=ctypes.c_ulong();api.GetExitCodeProcess(ctypes.c_void_p(handle),ctypes.byref(code));api.CloseHandle(ctypes.c_void_p(handle))
             return code.value==259
         path=Path('/proc')/str(pid)/'stat'
-        return path.exists() and path.read_text().split(') ',1)[1][0]!='Z'
+        try:return path.read_text().split(') ',1)[1][0]!='Z'
+        except FileNotFoundError:return False
     try:
         assert server.hit.wait(8) and pidfile.exists()
         pid=int(pidfile.read_text());owner.kill();owner.wait(timeout=3)
