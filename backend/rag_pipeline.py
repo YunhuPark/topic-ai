@@ -383,8 +383,8 @@ def ingest_documents(
     if metadata_only_ids:
         try:
             vectorstore._collection.update(ids=metadata_only_ids, metadatas=metadata_only_values)
-        except Exception as e:
-            print(f"메타데이터 갱신 실패: {e}")
+        except Exception:
+            print("메타데이터 갱신 실패")
 
     if docs_to_embed:
         # add_documents(ids=...)는 내부적으로 Chroma의 upsert를 쓰므로 같은 id로 다시 넣으면
@@ -445,8 +445,8 @@ def ingest_documents(
         for src_name, names in source_to_authors.items():
             try:
                 db.upsert_workspace_authors(list(set(names)), source=src_name)
-            except Exception as e:
-                print(f"workspace_authors 누적 실패({src_name}): {e}")
+            except Exception:
+                print("workspace_authors 갱신 실패")
 
     return len(embedded_base_ids)
 
@@ -924,8 +924,8 @@ def generate_ai_summary(
             item["status"] = _normalize_status(item.get("status", "pending"))
         return summary_dict
 
-    except Exception as e:
-        print(f"LLM 호출 중 에러 발생: {e}")
+    except Exception:
+        print("LLM 요약 생성 실패")
         return None
 
 if __name__ == "__main__":
