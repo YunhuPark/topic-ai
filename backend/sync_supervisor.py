@@ -8,6 +8,7 @@ from pathlib import Path
 import tempfile
 import threading
 import time
+import requests
 from process_tree import ProcessTree,enter_child_tree
 from sync_policy import IndexingHeld,SyncHeld
 import security_audit
@@ -53,8 +54,11 @@ def _account_worker(account,directory,ready,start):
                 authentication='token_refreshed'
             try:
                 count=rag_pipeline._sync_documents_for_user(provider,token,user)
-            except Exception as error:
-                if '401' not in str(error):raise
+            except requests.HTTPError as error:
+                # Only a provider's actual authentication rejection may rotate
+                # credentials. URLs, response text and exception messages are
+                # untrusted and can contain an unrelated "401".
+                if provider not in {'github','gitlab'} or error.response is None or error.response.status_code!=401:raise
                 refreshed=auth.refresh_provider_access_token(user,provider,failed_access_token=token)
                 if not refreshed:raise
                 count=rag_pipeline._sync_documents_for_user(provider,refreshed,user)
