@@ -15,9 +15,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
 def slack():
     pytest.importorskip("pypdf")
     pytest.importorskip("docx")
-    from connectors import slack_connector
+    from connectors import slack_download
 
-    return slack_connector
+    return slack_download
 
 
 def _fernet_key() -> str:

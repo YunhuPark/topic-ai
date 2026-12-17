@@ -26,12 +26,11 @@ import time
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 from typing import Optional
-from urllib.parse import urlparse
 
 import requests
 from dotenv import load_dotenv
 from connectors.document_parser import extract_document
-from connectors.document_download import read_bounded_response
+from connectors.slack_download import _MAX_ATTACHMENT_BYTES, download_slack_file as _download_slack_file
 from connectors.provider_http import request as provider_request
 
 load_dotenv()
@@ -154,74 +153,6 @@ def _fetch_thread_replies(channel_id: str, thread_ts: str, headers: dict) -> lis
             break
     # 첫 메시지(부모)는 history에서 이미 가지고 있으므로 답글만 반환
     return sorted(replies, key=lambda m: float(m["ts"]))[1:]
-
-
-# 첨부 하나가 이 크기를 넘으면 아예 안 받는다(파일명만 색인) — github/gitlab_connector의
-# _MAX_FILE_BYTES와 같은 안전장치. 메시지는 조회 기간(SLACK_LOOKBACK_DAYS) 안이면 매
-# 동기화 주기마다 다시 조회되므로, 상한이 없으면 큰 첨부파일을 매번 다시 받아 파싱하게 된다.
-_MAX_ATTACHMENT_BYTES = 20_000_000
-
-
-# Slack 첨부는 files.slack.com 에서만 내려받는다. Slack API가 준 URL 이라 지금은 안전하지만,
-# 응답이 조작되거나 앞으로 다른 경로로 URL 을 받게 되면 서버가 임의 주소로 요청을 보내는
-# SSRF 통로가 된다 — 그래서 호스트를 고정한다.
-_SLACK_FILE_HOSTS = {"files.slack.com"}
-_MAX_REDIRECTS = 3
-
-
-def _check_slack_file_url(url: str) -> None:
-    try:
-        if (not isinstance(url,str) or not 1<=len(url)<=8192 or '\\' in url
-                or any(ord(c)<=32 or ord(c)==127 for c in url)):
-            raise ValueError
-        parsed=urlparse(url)
-        if (parsed.scheme!='https' or parsed.hostname not in _SLACK_FILE_HOSTS
-                or parsed.port not in (None,443) or parsed.username is not None
-                or parsed.password is not None or parsed.fragment):
-            raise ValueError
-    except (ValueError,TypeError):
-        raise ValueError('Slack attachment URL rejected') from None
-
-
-def _slack_file_body_allowed(response) -> bool:
-    if response.status_code!=200 or response.headers.get('Content-Encoding','').strip().lower() not in ('','identity'):
-        return False
-    length=response.headers.get('Content-Length')
-    return length is None or bool(re.fullmatch(r'[0-9]{1,20}',length) and int(length)<=_MAX_ATTACHMENT_BYTES)
-
-
-def _close_unsafe_slack_file_body(response,*_args,**_kwargs):
-    # requests may consume a redirect body while preparing Response.next even
-    # with allow_redirects=False. Close at header arrival, before that happens.
-    if not _slack_file_body_allowed(response):response.close()
-    return response
-
-
-def _download_slack_file(url: str, headers: dict) -> bytes:
-    """호스트를 검증하며 최대 20MB 까지만 스트리밍으로 내려받는다.
-
-    Slack 의 url_private_download 는 files.slack.com 의 서명 URL 로 리다이렉트되므로
-    리다이렉트는 따라가되, 매 이동지의 호스트를 다시 검사한다.
-    """
-    current = url
-    for _ in range(_MAX_REDIRECTS + 1):
-        _check_slack_file_url(current)
-        resp = requests.get(
-            current, headers={**headers,'Accept-Encoding':'identity'}, timeout=30,
-            stream=True, allow_redirects=False,hooks={'response':_close_unsafe_slack_file_body}
-        )
-        if resp.is_redirect:
-            location = resp.headers.get("Location", "")
-            resp.close()
-            if (not isinstance(location,str) or not 1<=len(location)<=8192 or '\\' in location
-                    or any(ord(c)<=32 or ord(c)==127 for c in location)):
-                raise ValueError("첨부파일 리다이렉트 대상이 없습니다")
-            current = requests.compat.urljoin(current, location)
-            continue
-        with resp:
-            if not _slack_file_body_allowed(resp):raise ValueError('Slack attachment response rejected')
-            return read_bounded_response(resp,max_bytes=_MAX_ATTACHMENT_BYTES).getvalue()
-    raise ValueError("첨부파일 리다이렉트가 너무 많습니다")
 
 
 def _extract_file_text(f: dict, headers: dict) -> str:
