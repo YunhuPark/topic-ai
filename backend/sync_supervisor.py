@@ -10,6 +10,7 @@ import threading
 import time
 from process_tree import ProcessTree,enter_child_tree
 from sync_policy import IndexingHeld,SyncHeld
+import security_audit
 
 SYNC_CYCLE_SECONDS=300
 _CYCLE_SLOT=threading.BoundedSemaphore(1)
@@ -29,6 +30,7 @@ def _atomic_json(path,value):
 def _account_worker(account,directory,ready,start):
     enter_child_tree();ready.set();start.wait()
     os.umask(0o077)
+    security_audit.sync_started(account.get('provider'))
     target=Path(directory)
     result={'ok':False}
     authentication='not_checked'

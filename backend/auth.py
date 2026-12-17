@@ -27,6 +27,7 @@ import db
 import runtime_locks
 import http_deadline
 import refresh_recovery
+import security_audit
 from db import get_connection
 from google_link_flow import GoogleLinkStore
 from google_link_worker import run_verification as _run_google_verification
@@ -729,6 +730,7 @@ def refresh_provider_access_token(user_id: int, provider: str, failed_access_tok
                     refresh_recovery.discard(recovery,stale=True);return False,None
                 if value['state']=='inflight':return True,None
                 if db.save_refresh_if_unchanged(user_id,provider,snapshot,value['access_token'],value.get('refresh_token'),deadline=deadline):
+                    security_audit.refresh_committed(provider,recovered=True)
                     refresh_recovery.discard(recovery);return True,value['access_token']
                 latest=db.get_refresh_snapshot(user_id,provider)
                 if latest!=snapshot:refresh_recovery.discard(recovery)
@@ -743,6 +745,7 @@ def refresh_provider_access_token(user_id: int, provider: str, failed_access_tok
                           'redirect_uri':config['redirect_uri']},deadline=deadline,recovery=recovery)
                 refresh_recovery.received(recovery,access_token,new_refresh_token)
                 if db.save_refresh_if_unchanged(user_id,provider,snapshot,access_token,new_refresh_token,deadline=deadline):
+                    security_audit.refresh_committed(provider)
                     refresh_recovery.discard(recovery);return access_token
                 latest=db.get_refresh_snapshot(user_id,provider)
                 if latest!=snapshot:refresh_recovery.discard(recovery)
