@@ -18,5 +18,6 @@ are unchanged. This introduces no new network requests, dependencies or costs.
 Tests use real requests Sessions with a fake adapter, ensuring the actual
 redirect bookkeeping runs. They verify no rejected-body reads, no foreign-origin
 credential forwarding, normal redirects, lying/missing lengths and stream caps.
-The existing account-sync process deadline still bounds the full sync; this
-change does not add a separate hard per-attachment wall-clock deadline.
+The existing account-sync process deadline still bounds the full sync. Each
+attachment now also runs under the separate 60-second supervisor described in
+[the download deadline notes](slack-download-deadline.md).

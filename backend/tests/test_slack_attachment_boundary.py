@@ -12,7 +12,7 @@ import requests
 def slack(monkeypatch):
     monkeypatch.syspath_prepend(str(Path(__file__).parents[1]))
     monkeypatch.setitem(sys.modules,'dotenv',types.SimpleNamespace(load_dotenv=lambda *a,**k:False))
-    return importlib.import_module('connectors.slack_connector')
+    return importlib.import_module('connectors.slack_download')
 
 
 class Raw:
