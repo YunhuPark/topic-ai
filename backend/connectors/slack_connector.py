@@ -31,6 +31,7 @@ from urllib.parse import urlparse
 import requests
 from dotenv import load_dotenv
 from connectors.document_parser import extract_document
+from connectors.document_download import read_bounded_response
 from connectors.provider_http import request as provider_request
 
 load_dotenv()
@@ -169,9 +170,31 @@ _MAX_REDIRECTS = 3
 
 
 def _check_slack_file_url(url: str) -> None:
-    parsed = urlparse(url or "")
-    if parsed.scheme != "https" or parsed.hostname not in _SLACK_FILE_HOSTS:
-        raise ValueError(f"허용되지 않은 첨부파일 주소입니다: {parsed.hostname}")
+    try:
+        if (not isinstance(url,str) or not 1<=len(url)<=8192 or '\\' in url
+                or any(ord(c)<=32 or ord(c)==127 for c in url)):
+            raise ValueError
+        parsed=urlparse(url)
+        if (parsed.scheme!='https' or parsed.hostname not in _SLACK_FILE_HOSTS
+                or parsed.port not in (None,443) or parsed.username is not None
+                or parsed.password is not None or parsed.fragment):
+            raise ValueError
+    except (ValueError,TypeError):
+        raise ValueError('Slack attachment URL rejected') from None
+
+
+def _slack_file_body_allowed(response) -> bool:
+    if response.status_code!=200 or response.headers.get('Content-Encoding','').strip().lower() not in ('','identity'):
+        return False
+    length=response.headers.get('Content-Length')
+    return length is None or bool(re.fullmatch(r'[0-9]{1,20}',length) and int(length)<=_MAX_ATTACHMENT_BYTES)
+
+
+def _close_unsafe_slack_file_body(response,*_args,**_kwargs):
+    # requests may consume a redirect body while preparing Response.next even
+    # with allow_redirects=False. Close at header arrival, before that happens.
+    if not _slack_file_body_allowed(response):response.close()
+    return response
 
 
 def _download_slack_file(url: str, headers: dict) -> bytes:
@@ -184,31 +207,20 @@ def _download_slack_file(url: str, headers: dict) -> bytes:
     for _ in range(_MAX_REDIRECTS + 1):
         _check_slack_file_url(current)
         resp = requests.get(
-            current, headers=headers, timeout=30, stream=True, allow_redirects=False
+            current, headers={**headers,'Accept-Encoding':'identity'}, timeout=30,
+            stream=True, allow_redirects=False,hooks={'response':_close_unsafe_slack_file_body}
         )
         if resp.is_redirect:
             location = resp.headers.get("Location", "")
             resp.close()
-            if not location:
+            if (not isinstance(location,str) or not 1<=len(location)<=8192 or '\\' in location
+                    or any(ord(c)<=32 or ord(c)==127 for c in location)):
                 raise ValueError("첨부파일 리다이렉트 대상이 없습니다")
             current = requests.compat.urljoin(current, location)
             continue
         with resp:
-            resp.raise_for_status()
-            declared = resp.headers.get("Content-Length")
-            if declared and declared.isdigit() and int(declared) > _MAX_ATTACHMENT_BYTES:
-                raise ValueError("첨부파일이 20MB 를 넘습니다")
-            chunks = []
-            total = 0
-            for chunk in resp.iter_content(chunk_size=64 * 1024):
-                if not chunk:
-                    continue
-                total += len(chunk)
-                if total > _MAX_ATTACHMENT_BYTES:
-                    # Slack이 알려준 크기를 믿지 않고 실제로 받은 바이트로 끊는다
-                    raise ValueError("첨부파일이 20MB 를 넘습니다")
-                chunks.append(chunk)
-        return b"".join(chunks)
+            if not _slack_file_body_allowed(resp):raise ValueError('Slack attachment response rejected')
+            return read_bounded_response(resp,max_bytes=_MAX_ATTACHMENT_BYTES).getvalue()
     raise ValueError("첨부파일 리다이렉트가 너무 많습니다")
 
 

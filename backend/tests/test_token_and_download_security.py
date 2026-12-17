@@ -91,6 +91,7 @@ class _FakeResponse:
     def __init__(self, content=b"", location=None, headers=None):
         self._content = content
         self.location = location
+        self.status_code = 302 if location else 200
         self.headers = dict(headers or {})
         if location:
             self.headers.setdefault("Location", location)
