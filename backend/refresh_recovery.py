@@ -7,7 +7,6 @@ import os
 from pathlib import Path
 import re
 import secrets
-import stat
 import tempfile
 
 import runtime_locks
@@ -56,12 +55,11 @@ def _token(value):
 def read(ctx):
     if ctx is None:return None
     path=_path(ctx)
-    try:fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0))
+    try:fd=os.open(path,os.O_RDONLY|getattr(os,'O_NOFOLLOW',0)|getattr(os,'O_NONBLOCK',0))
     except FileNotFoundError:return None
     try:
         info=os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_size>32768:raise _error()
-        if os.name=='posix' and (info.st_uid!=os.getuid() or stat.S_IMODE(info.st_mode)&0o077):raise _error()
+        if not runtime_locks.is_private_regular_file(info) or info.st_size>32768:raise _error()
         with os.fdopen(fd,'rb') as stream:
             fd=None;raw=stream.read(32769)
         value=json.loads(_cipher(ctx).decrypt(raw))
