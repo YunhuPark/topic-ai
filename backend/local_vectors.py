@@ -9,6 +9,7 @@ import heapq
 import json
 from pathlib import Path
 import sqlite3
+import security_audit
 
 import numpy as np
 from langchain_core.documents import Document
@@ -78,12 +79,16 @@ class SQLiteVectorStore:
             raise ValueError('Invalid document or metadata')
         with self._db() as conn:
             conn.execute('BEGIN IMMEDIATE')
+            existing_rows=sum(conn.execute('SELECT count(*) FROM vectors WHERE id IN ('+
+                ','.join('?' for _ in ids[start:start+400])+')',ids[start:start+400]).fetchone()[0]
+                for start in range(0,len(ids),400))
             existing = conn.execute("SELECT value FROM settings WHERE key='dimension'").fetchone()
             if existing and int(existing[0]) != dimension:
                 raise ValueError('Embedding model/dimension differs from the existing index')
             conn.execute("INSERT OR IGNORE INTO settings VALUES ('dimension', ?)", (str(dimension),))
             conn.executemany('INSERT INTO vectors VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET '
                              'document=excluded.document, metadata=excluded.metadata, vector=excluded.vector', rows)
+        security_audit.vectors_upserted(len(ids)-existing_rows,existing_rows)
 
     @staticmethod
     def _where(ids=None, where=None, where_document=None):
@@ -133,6 +138,7 @@ class SQLiteVectorStore:
     def update(self, *, ids, metadatas, delete_ids=None):
         if len(ids) != len(metadatas):
             raise ValueError('Batch lengths differ')
+        updated_rows=0;deleted_rows=0
         with self._db() as conn:
             conn.execute('BEGIN IMMEDIATE')
             for ident, updates in zip(ids, metadatas):
@@ -140,14 +146,16 @@ class SQLiteVectorStore:
                 if row is not None:
                     meta = json.loads(row[0])
                     meta.update(updates)
-                    conn.execute('UPDATE vectors SET metadata=? WHERE id=?',
-                                 (json.dumps(meta, ensure_ascii=False, allow_nan=False), ident))
+                    updated_rows+=conn.execute('UPDATE vectors SET metadata=? WHERE id=?',
+                                 (json.dumps(meta, ensure_ascii=False, allow_nan=False), ident)).rowcount
             if delete_ids:
-                conn.executemany('DELETE FROM vectors WHERE id=?',((ident,) for ident in delete_ids))
+                deleted_rows=conn.executemany('DELETE FROM vectors WHERE id=?',((ident,) for ident in delete_ids)).rowcount
+        security_audit.vectors_updated(updated_rows,deleted_rows)
 
     def delete(self, *, ids):
         with self._db() as conn:
-            conn.executemany('DELETE FROM vectors WHERE id=?', [(i,) for i in ids])
+            deleted_rows=conn.executemany('DELETE FROM vectors WHERE id=?', [(i,) for i in ids]).rowcount
+        security_audit.vectors_deleted(deleted_rows)
 
     def count(self):
         with self._db() as conn:

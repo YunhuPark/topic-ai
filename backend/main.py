@@ -39,6 +39,7 @@ import rag_pipeline
 import llm_backend
 import db
 import auth
+import security_audit
 from response_security import PrivateResponseCacheControl
 
 db.init_db()
@@ -172,6 +173,7 @@ async def sync_now(authorization: Optional[str] = Header(None)):
 
 @app.on_event("startup")
 async def _start_auto_resync():
+    security_audit.ready()
     asyncio.create_task(_auto_resync_loop())
 
 
