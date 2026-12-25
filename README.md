@@ -4,9 +4,11 @@
 
 ## 데모
 
-https://github.com/user-attachments/assets/4eff57ac-9c4b-46be-81b7-b57f4d73d8ec
+<p align="center"><img src="docs/demo.webp" alt="Topic Thread AI에서 여러 곳의 문서를 검색하고 의사결정 흐름을 보는 화면" width="800"></p>
 
-<p align="center"><sub>배포된 화면(<a href="https://topic-thread-frontend.onrender.com/">topic-thread-frontend.onrender.com</a>) — 로그인 게이트에서 회원가입/로그인 탭을 오가고 입력 필드에 값을 넣는 동작 — 약 28초. 대시보드(검색·요약·Decision Trail)는 로그인 후에 볼 수 있습니다. Render 무료 플랜이라 첫 접속 시 콜드스타트로 10~30초 기다릴 수 있습니다.</sub></p>
+<p align="center"><sub>1/3 흩어진 문서를 한 번에 검색 → 2/3 출처별 결과 모아 보기 → 3/3 누가 언제 무엇을 정했는지 확인 (예시 문서로 실행한 실제 앱 화면)</sub></p>
+
+배포 주소: <https://topic-thread-frontend.onrender.com/> — 검색 화면은 로그인 뒤에 볼 수 있습니다. 무료 서버라 첫 접속은 10~30초 걸릴 수 있습니다.
 
 기획 배경과 시장조사는 [PLANNING.md](PLANNING.md), 기능 요구사항·완료 기준은 [PRD.md](PRD.md)를 참고하세요.
 
@@ -308,7 +310,7 @@ python rag_pipeline.py --source gitlab
   `deploy/oracle/push-env.ps1`(내 PC에서 실행)로 서버 `.env`에 넣는다. 카카오 키는 `set-kakao.ps1`.
 - **1GB 서버용 제한**(`backend/.env`로 조절): `GITHUB_MAX_FILES_PER_REPO`, `GITLAB_MAX_FILES_PER_PROJECT`,
   `*_LOOKBACK_DAYS`, `CONNECTOR_WORKERS`, `EMBED_WORKERS`, `MAX_CONCURRENT_SYNCS`(동시 동기화 1개).
-  Chroma 메타데이터에 저장하는 원문은 `META_CONTENT_MAX_CHARS`(기본 20000자)로 잘라 저장한다.
+  벡터 저장소(SQLite) 메타데이터에 저장하는 원문은 `META_CONTENT_MAX_CHARS`(기본 20000자)로 잘라 저장한다.
   서버 사양을 올리면 이 제한들을 풀면 된다.
 - 무료 A1(ARM 최대 24GB)로 옮기려고 서버에서 생성을 반복 시도 중이다 (`deploy/oracle/SETUP-A1-RETRY.md`).
   자리가 나면 데이터(`~/data`)만 옮기고 DuckDNS IP를 바꾸면 된다.
@@ -412,8 +414,8 @@ npm run build    # 프로덕션 빌드
 보는 사람이 그 소스에 직접 연동돼 있지 않으면 여전히 안 보입니다. 색인을 공유 저장소처럼
 만들면 구현은 쉽지만, 원본 소스(Notion·Drive 등)에서 실제로는 권한이 없는 사람에게도 내용이
 새어 나갑니다. 그래서 모든 문서 열람을 "보는 사람 본인의 실시간 OAuth 토큰으로 매 요청마다
-재확인"하는 쪽을 택했습니다. 이 프로젝트를 혼자 설계부터 배포까지 끌고 가며 부딪힌 문제들 중
-기억에 남는 다섯 가지를 정리합니다.
+재확인"하는 쪽을 택했습니다. 이스트소프트 OJT 팀 프로젝트로 설계부터 배포까지 진행하며 부딪힌
+문제들 중 기억에 남는 다섯 가지를 정리합니다.
 
 **1. 프로덕션에서 터진 UNIQUE 제약.** 팀 공유 기능을 추가하며 별칭 테이블에 `team_id`를
 붙였는데, 기존 `UNIQUE(user_id, display_name)` 제약은 스코프를 모른 채 이름 중복만 봤습니다.
