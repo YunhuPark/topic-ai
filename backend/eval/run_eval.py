@@ -20,6 +20,7 @@ HERE = Path(__file__).parent
 sys.path.insert(0, str(HERE.parent))
 TYPES = ["이름", "제목", "본문", "문장"]
 MODES = ["전", "후"]
+SETS = ["첫", "새"]
 
 
 class SentenceTransformerEmbeddings:
@@ -55,10 +56,10 @@ class SelfTestEmbeddings:
         return self.embed_documents([text])[0]
 
 
-def load_app(workdir):
+def load_app(workdir, vectors=None):
     os.environ.update({"JWT_SECRET": "eval-only-" * 8, "GOOGLE_OAUTH_CLIENT_ID": "eval",
                        "GOOGLE_OAUTH_CLIENT_SECRET": "eval", "DB_PATH": str(workdir / "eval.db"),
-                       "CHROMA_PERSIST_DIR": str(workdir / "vectors"), "LLM_BACKEND": "openai"})
+                       "CHROMA_PERSIST_DIR": str(vectors or workdir / "vectors"), "LLM_BACKEND": "openai"})
     os.environ.setdefault("OPENAI_API_KEY", "not-used")
     import main
     import rag_pipeline
@@ -86,6 +87,12 @@ def search(main, query, mode):
         main._keyword_boost, main._title_match_candidates = originals
 
 
+def top_chunks(main, rag, chunk_ids, query):
+    """벡터 후보와 관련도. 모델 없이도 다른 점수 방식을 비교해 볼 수 있게 남긴다(--pools)."""
+    return [[chunk_ids[d.metadata["id"]], round(1 - score / 2, 5)]
+            for d, score in rag.get_vectorstore().similarity_search_with_score(query, k=main.SEARCH_CANDIDATE_POOL)]
+
+
 def rank_of(found, gold):
     return next((i for i, doc_id in enumerate(found, 1) if doc_id in gold), None)
 
@@ -108,35 +115,10 @@ def paired_interval(rows, value, rounds=10000):
     return [round(means[int(rounds * p)], 3) for p in (0.025, 0.975)]
 
 
-def main_cli():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--embedding", required=True)
-    parser.add_argument("--out", type=Path)
-    args = parser.parse_args()
-    corpus = [json.loads(line) for line in gzip.open(HERE / "corpus.jsonl.gz", "rt", encoding="utf-8")]
-    questions = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
-
-    with tempfile.TemporaryDirectory() as tmp:
-        main, rag = load_app(Path(tmp))
-        if args.embedding == "selftest":
-            rag.embeddings = SelfTestEmbeddings(corpus)
-        elif args.embedding != "openai":
-            rag.embeddings = SentenceTransformerEmbeddings(args.embedding)
-        rag.ingest_documents([{**d, "author": "eval", "date": "2026-12-26"} for d in corpus], synced_by_user_id=1)
-        chunks = rag.get_vectorstore().count()
-        rows = []
-        for item in questions:
-            row = dict(item)
-            for mode in MODES:
-                found = search(main, item["q"], mode)
-                row[mode] = {"rank": rank_of(found, item["gold"]), "found": found}
-            rows.append(row)
-
+def score(rows):
     answerable = [r for r in rows if r["gold"]]
     unanswerable = [r for r in rows if not r["gold"]]
-    result = {
-        "embedding": rag.EMBEDDING_MODEL if args.embedding == "openai" else args.embedding,
-        "documents": len(corpus), "chunks": chunks,
+    return {
         "overall": {m: summarize(answerable, m) for m in MODES},
         "byType": {t: {m: summarize([r for r in answerable if r["type"] == t], m) for m in MODES} for t in TYPES},
         "interval95": {
@@ -146,24 +128,62 @@ def main_cli():
         "improved": sum((r["후"]["rank"] or 99) < (r["전"]["rank"] or 99) for r in answerable),
         "worsened": sum((r["후"]["rank"] or 99) > (r["전"]["rank"] or 99) for r in answerable),
         "emptyWhenNoAnswer": {m: sum(not r[m]["found"] for r in unanswerable) for m in MODES},
-        "noAnswerQuestions": len(unanswerable),
-        "rows": rows,
-    }
+        "noAnswerQuestions": len(unanswerable)}
+
+
+def report(name, s):
+    print(f"\n### {name} 질문 묶음 — 답이 있는 질문 {s['overall']['전']['n']}개\n")
+    print("| 질문 종류 | 1위 전 → 후 | 4위 안 전 → 후 | 12위 안 전 → 후 | MRR 전 → 후 |\n|---|---|---|---|---|")
+    for label, x in [("전체", s["overall"]), *s["byType"].items()]:
+        a, b = x["전"], x["후"]
+        cells = [f"{a[k]} → {b[k]} / {a['n']}" for k in ("hit1", "hit4", "hit12")]
+        print(f"| {label} | " + " | ".join(cells) + f" | {a['mrr']} → {b['mrr']} |")
+    print(f"\n순위가 좋아진 질문 {s['improved']}개, 나빠진 질문 {s['worsened']}개")
+    print("후 - 전 95% 구간:", s["interval95"])
+    print(f"답이 없는 질문 {s['noAnswerQuestions']}개 중 빈 결과: 전 {s['emptyWhenNoAnswer']['전']}개, "
+          f"후 {s['emptyWhenNoAnswer']['후']}개")
+
+
+def main_cli():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--embedding", required=True)
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--vectors", type=Path, help="임베딩을 남겨 두고 다음 실행에서 다시 쓸 폴더")
+    parser.add_argument("--pools", type=Path, help="질문별 벡터 후보를 저장할 파일")
+    args = parser.parse_args()
+    corpus = [json.loads(line) for line in gzip.open(HERE / "corpus.jsonl.gz", "rt", encoding="utf-8")]
+    questions = json.loads((HERE / "questions.json").read_text(encoding="utf-8"))
+
+    with tempfile.TemporaryDirectory() as tmp:
+        main, rag = load_app(Path(tmp), args.vectors)
+        if args.embedding == "selftest":
+            rag.embeddings = SelfTestEmbeddings(corpus)
+        elif args.embedding != "openai":
+            rag.embeddings = SentenceTransformerEmbeddings(args.embedding)
+        rag.ingest_documents([{**d, "author": "eval", "date": "2026-12-26"} for d in corpus], synced_by_user_id=1)
+        chunk_ids = {c: i for i, c in enumerate(rag.get_vectorstore().get(include=[])["ids"])}
+        chunks = len(chunk_ids)
+        if args.pools:
+            pools = [top_chunks(main, rag, chunk_ids, item["q"]) for item in questions]
+            args.pools.write_text(json.dumps(pools), encoding="utf-8")
+        rows = []
+        for item in questions:
+            row = dict(item)
+            for mode in MODES:
+                found = search(main, item["q"], mode)
+                row[mode] = {"rank": rank_of(found, item["gold"]), "found": found}
+            rows.append(row)
+
+    result = {"embedding": rag.EMBEDDING_MODEL if args.embedding == "openai" else args.embedding,
+              "documents": len(corpus), "chunks": chunks,
+              "sets": {name: score([r for r in rows if r["set"] == name]) for name in SETS}, "rows": rows}
     if args.out:
         args.out.write_text(json.dumps(result, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-
-    print(f"\n임베딩 {result['embedding']} · 문서 {len(corpus)}개({chunks}조각) · 질문 {len(answerable)}개")
+    print(f"\n임베딩 {result['embedding']} · 문서 {len(corpus)}개({chunks}조각)")
     if args.embedding == "selftest":
         print("※ 채점 프로그램 점검용 숫자입니다. 검색 성능이 아닙니다.")
-    print("| 질문 종류 | 1위 전 → 후 | 4위 안 전 → 후 | 12위 안 전 → 후 | MRR 전 → 후 |\n|---|---|---|---|---|")
-    for name, s in [("전체", result["overall"]), *result["byType"].items()]:
-        a, b = s["전"], s["후"]
-        cells = [f"{a[k]} → {b[k]} / {a['n']}" for k in ("hit1", "hit4", "hit12")]
-        print(f"| {name} | " + " | ".join(cells) + f" | {a['mrr']} → {b['mrr']} |")
-    print(f"\n순위가 좋아진 질문 {result['improved']}개, 나빠진 질문 {result['worsened']}개")
-    print("후 - 전 95% 구간:", result["interval95"])
-    print(f"답이 없는 질문 {len(unanswerable)}개 중 빈 결과: 전 {result['emptyWhenNoAnswer']['전']}개, "
-          f"후 {result['emptyWhenNoAnswer']['후']}개")
+    for name in SETS:
+        report(name, result["sets"][name])
 
 
 if __name__ == "__main__":
