@@ -1,0 +1,442 @@
+[
+ {
+  "type": "이름",
+  "q": "tactile",
+  "gold": [
+   "github-YunhuPark/tactile-ui#readme",
+   "github-YunhuPark/tactile-ui::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "여행더치",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#readme",
+   "github-YunhuPark/smart-travel-calc::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "medi matrix",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#readme",
+   "github-YunhuPark/Medi-Matrix::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "devorch",
+  "gold": [
+   "github-YunhuPark/devorch#readme",
+   "github-YunhuPark/devorch::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "shorts",
+  "gold": [
+   "github-YunhuPark/shorts-studio#readme",
+   "github-YunhuPark/shorts-studio::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "gift genie",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#readme",
+   "github-YunhuPark/Gift-Genie::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "청년정책",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#readme",
+   "github-YunhuPark/youth-policy-recommender::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "algo site",
+  "gold": [
+   "github-YunhuPark/algo-site#readme",
+   "github-YunhuPark/algo-site::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "yt-growth",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#readme",
+   "github-YunhuPark/yt-growth-coach::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "amore",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#readme",
+   "github-YunhuPark/amore-marketing-agent::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "골든타임",
+  "gold": [
+   "github-YunhuPark/golden-time#readme",
+   "github-YunhuPark/golden-time::README.md"
+  ]
+ },
+ {
+  "type": "이름",
+  "q": "포트폴리오",
+  "gold": [
+   "github-YunhuPark/portfolio#readme",
+   "github-YunhuPark/portfolio::README.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "geofencing",
+  "gold": [
+   "github-YunhuPark/golden-time#93"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "CORS",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#17"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "react-router",
+  "gold": [
+   "github-YunhuPark/golden-time#116"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "NPY",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#44",
+   "github-YunhuPark/Medi-Matrix#45",
+   "github-YunhuPark/Medi-Matrix::backend/docs/npy-header-budget.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "gooey",
+  "gold": [
+   "github-YunhuPark/tactile-ui#1",
+   "github-YunhuPark/tactile-ui#2"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "google oauth setup",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/GOOGLE_OAUTH_SETUP.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "emergency qr",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/EMERGENCY_QR_SETUP.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "dogfood",
+  "gold": [
+   "github-YunhuPark/devorch::docs/DOGFOOD_LOG.md",
+   "github-YunhuPark/devorch::docs/DOGFOOD_PLAN.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "telemetry",
+  "gold": [
+   "github-YunhuPark/golden-time#26",
+   "github-YunhuPark/golden-time#45"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "rebinding",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#10"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "interview",
+  "gold": [
+   "github-YunhuPark/devorch::docs/INTERVIEW_GUIDE.md",
+   "github-YunhuPark/devorch::docs/INTERVIEW_REHEARSAL.md"
+  ]
+ },
+ {
+  "type": "제목",
+  "q": "source maps",
+  "gold": [
+   "github-YunhuPark/golden-time#40"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "Remotion",
+  "gold": [
+   "github-YunhuPark/shorts-studio::docs/open-source-decisions.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "온통청년",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#readme",
+   "github-YunhuPark/youth-policy-recommender::README.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "ChromaDB",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#3"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "Haversine",
+  "gold": [
+   "github-YunhuPark/golden-time#84"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "하버사인",
+  "gold": [
+   "github-YunhuPark/golden-time#93"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "XGBoost",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#14",
+   "github-YunhuPark/Medi-Matrix::docs/AI_CHAMPIONSHIP_2026_SUBMISSION.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "Catbox",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#5",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/instagram-auth-setup.md",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/staged-rollout.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "Upstash",
+  "gold": [
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md",
+   "github-YunhuPark/golden-time#106",
+   "github-YunhuPark/golden-time::docs/PRODUCTION_CHECKLIST.md",
+   "github-YunhuPark/smart-travel-calc::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "change blindness",
+  "gold": [
+   "github-YunhuPark/tactile-ui#3",
+   "github-YunhuPark/tactile-ui::packages/skills/MOBILE_ANTI_SLOP.md",
+   "github-YunhuPark/tactile-ui::packages/skills/react-native/MOBILE_ANTI_SLOP.md"
+  ]
+ },
+ {
+  "type": "본문",
+  "q": "서울시청",
+  "gold": [
+   "github-YunhuPark/golden-time#123",
+   "github-YunhuPark/golden-time#124",
+   "github-YunhuPark/golden-time#125",
+   "github-YunhuPark/golden-time#129",
+   "github-YunhuPark/golden-time#90",
+   "github-YunhuPark/golden-time#92"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "위치 권한 창에 답하지 않으면 로딩이 계속되던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#123"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "빈 병상이 없는 응급실이 맨 위에 나오던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#126"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "무료 서버가 잠들어 있어서 첫 실행이 실패하던 문제",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#60",
+   "github-YunhuPark/Medi-Matrix#61"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "사용자의 정확한 위치를 브라우저에 저장하지 않게 바꾼 작업",
+  "gold": [
+   "github-YunhuPark/golden-time#44",
+   "github-YunhuPark/golden-time#50"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "네트워크가 잠깐 끊겼을 때 다시 시도하지 않던 버그",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#16"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "AI가 만든 글을 화면에 넣을 때 스크립트가 실행되는 걸 막은 작업",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#3"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "로그인 코드 없이 누구나 AI 추천을 쓸 수 있게 공개한 작업",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#13",
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "AI 호출 비용이 하루 한도를 넘지 않게 막는 방법",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#1",
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md",
+   "github-YunhuPark/smart-travel-calc#2",
+   "github-YunhuPark/smart-travel-calc::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "회원가입할 때 비밀번호를 몇 글자 이상으로 해야 하나",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#37",
+   "github-YunhuPark/golden-time#108"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "3D가 안 되는 기기에서는 캐릭터 대신 무엇을 보여 주나",
+  "gold": [
+   "github-YunhuPark/portfolio#32"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "스토어에서 받은 앱이 오프라인이라고 잘못 표시되던 원인",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#17"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "일부 지역 병원 조회가 실패했을 때 사용자에게 알려 주는 방법",
+  "gold": [
+   "github-YunhuPark/golden-time#76",
+   "github-YunhuPark/golden-time#77",
+   "github-YunhuPark/golden-time#91",
+   "github-YunhuPark/golden-time#98"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "사람이 승인하지 않았는데 SNS에 글이 올라갈 수 있던 경로를 막은 작업",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#12"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "AI 리뷰가 실제 결함을 몇 개나 찾아냈는지",
+  "gold": [
+   "github-YunhuPark/devorch#readme",
+   "github-YunhuPark/devorch::README.md",
+   "github-YunhuPark/devorch::docs/CASE_STUDY.md",
+   "github-YunhuPark/devorch::docs/EVAL_DESIGN.md"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "좁은 화면에서 왼쪽 메뉴 글자가 겹쳐 보이던 문제",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#58"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "지도 서버 응답이 늦어서 자동 테스트가 가끔 실패하던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#127"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "자기소개에서 졸업 관련 문구를 뺀 작업",
+  "gold": [
+   "github-YunhuPark/portfolio#30"
+  ]
+ },
+ {
+  "type": "문장",
+  "q": "유튜브 키가 오류 메시지에 드러나지 않게 막은 작업",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#12",
+   "github-YunhuPark/yt-growth-coach::docs/SECURITY_GOOGLE_TRANSPORT.md"
+  ]
+ },
+ {
+  "type": "없음",
+  "q": "김치찌개 레시피",
+  "gold": []
+ },
+ {
+  "type": "없음",
+  "q": "asdfqwer123",
+  "gold": []
+ },
+ {
+  "type": "없음",
+  "q": "회사 연차 신청 방법",
+  "gold": []
+ },
+ {
+  "type": "없음",
+  "q": "축구 경기 결과",
+  "gold": []
+ },
+ {
+  "type": "없음",
+  "q": "부산 아파트 전세 시세",
+  "gold": []
+ },
+ {
+  "type": "없음",
+  "q": "plugh xyzzy",
+  "gold": []
+ }
+]
