@@ -1,0 +1,974 @@
+[
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "tactile",
+  "gold": [
+   "github-YunhuPark/tactile-ui#readme",
+   "github-YunhuPark/tactile-ui::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "여행더치",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#readme",
+   "github-YunhuPark/smart-travel-calc::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "medi matrix",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#readme",
+   "github-YunhuPark/Medi-Matrix::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "devorch",
+  "gold": [
+   "github-YunhuPark/devorch#readme",
+   "github-YunhuPark/devorch::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "shorts",
+  "gold": [
+   "github-YunhuPark/shorts-studio#readme",
+   "github-YunhuPark/shorts-studio::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "gift genie",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#readme",
+   "github-YunhuPark/Gift-Genie::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "청년정책",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#readme",
+   "github-YunhuPark/youth-policy-recommender::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "algo site",
+  "gold": [
+   "github-YunhuPark/algo-site#readme",
+   "github-YunhuPark/algo-site::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "yt-growth",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#readme",
+   "github-YunhuPark/yt-growth-coach::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "amore",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#readme",
+   "github-YunhuPark/amore-marketing-agent::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "골든타임",
+  "gold": [
+   "github-YunhuPark/golden-time#readme",
+   "github-YunhuPark/golden-time::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "이름",
+  "q": "포트폴리오",
+  "gold": [
+   "github-YunhuPark/portfolio#readme",
+   "github-YunhuPark/portfolio::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "geofencing",
+  "gold": [
+   "github-YunhuPark/golden-time#93"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "CORS",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#17"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "react-router",
+  "gold": [
+   "github-YunhuPark/golden-time#116"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "NPY",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#44",
+   "github-YunhuPark/Medi-Matrix#45",
+   "github-YunhuPark/Medi-Matrix::backend/docs/npy-header-budget.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "gooey",
+  "gold": [
+   "github-YunhuPark/tactile-ui#1",
+   "github-YunhuPark/tactile-ui#2"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "google oauth setup",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/GOOGLE_OAUTH_SETUP.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "emergency qr",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/EMERGENCY_QR_SETUP.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "dogfood",
+  "gold": [
+   "github-YunhuPark/devorch::docs/DOGFOOD_LOG.md",
+   "github-YunhuPark/devorch::docs/DOGFOOD_PLAN.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "telemetry",
+  "gold": [
+   "github-YunhuPark/golden-time#26",
+   "github-YunhuPark/golden-time#45"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "rebinding",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#10"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "interview",
+  "gold": [
+   "github-YunhuPark/devorch::docs/INTERVIEW_GUIDE.md",
+   "github-YunhuPark/devorch::docs/INTERVIEW_REHEARSAL.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "제목",
+  "q": "source maps",
+  "gold": [
+   "github-YunhuPark/golden-time#40"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "Remotion",
+  "gold": [
+   "github-YunhuPark/shorts-studio::docs/open-source-decisions.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "온통청년",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#readme",
+   "github-YunhuPark/youth-policy-recommender::README.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "ChromaDB",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#3"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "Haversine",
+  "gold": [
+   "github-YunhuPark/golden-time#84"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "하버사인",
+  "gold": [
+   "github-YunhuPark/golden-time#93"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "XGBoost",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#14",
+   "github-YunhuPark/Medi-Matrix::docs/AI_CHAMPIONSHIP_2026_SUBMISSION.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "Catbox",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#5",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/instagram-auth-setup.md",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/staged-rollout.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "Upstash",
+  "gold": [
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md",
+   "github-YunhuPark/golden-time#106",
+   "github-YunhuPark/golden-time::docs/PRODUCTION_CHECKLIST.md",
+   "github-YunhuPark/smart-travel-calc::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "change blindness",
+  "gold": [
+   "github-YunhuPark/tactile-ui#3",
+   "github-YunhuPark/tactile-ui::packages/skills/MOBILE_ANTI_SLOP.md",
+   "github-YunhuPark/tactile-ui::packages/skills/react-native/MOBILE_ANTI_SLOP.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "본문",
+  "q": "서울시청",
+  "gold": [
+   "github-YunhuPark/golden-time#123",
+   "github-YunhuPark/golden-time#124",
+   "github-YunhuPark/golden-time#125",
+   "github-YunhuPark/golden-time#129",
+   "github-YunhuPark/golden-time#90",
+   "github-YunhuPark/golden-time#92"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "위치 권한 창에 답하지 않으면 로딩이 계속되던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#123"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "빈 병상이 없는 응급실이 맨 위에 나오던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#126"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "무료 서버가 잠들어 있어서 첫 실행이 실패하던 문제",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#60",
+   "github-YunhuPark/Medi-Matrix#61"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "사용자의 정확한 위치를 브라우저에 저장하지 않게 바꾼 작업",
+  "gold": [
+   "github-YunhuPark/golden-time#44",
+   "github-YunhuPark/golden-time#50"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "네트워크가 잠깐 끊겼을 때 다시 시도하지 않던 버그",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#16"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "AI가 만든 글을 화면에 넣을 때 스크립트가 실행되는 걸 막은 작업",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#3"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "로그인 코드 없이 누구나 AI 추천을 쓸 수 있게 공개한 작업",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#13",
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "AI 호출 비용이 하루 한도를 넘지 않게 막는 방법",
+  "gold": [
+   "github-YunhuPark/Gift-Genie#1",
+   "github-YunhuPark/Gift-Genie::docs/PAID_AI.md",
+   "github-YunhuPark/smart-travel-calc#2",
+   "github-YunhuPark/smart-travel-calc::docs/PAID_AI.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "회원가입할 때 비밀번호를 몇 글자 이상으로 해야 하나",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#37",
+   "github-YunhuPark/golden-time#108"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "3D가 안 되는 기기에서는 캐릭터 대신 무엇을 보여 주나",
+  "gold": [
+   "github-YunhuPark/portfolio#32"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "스토어에서 받은 앱이 오프라인이라고 잘못 표시되던 원인",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#17"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "일부 지역 병원 조회가 실패했을 때 사용자에게 알려 주는 방법",
+  "gold": [
+   "github-YunhuPark/golden-time#76",
+   "github-YunhuPark/golden-time#77",
+   "github-YunhuPark/golden-time#91",
+   "github-YunhuPark/golden-time#98"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "사람이 승인하지 않았는데 SNS에 글이 올라갈 수 있던 경로를 막은 작업",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#12"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "AI 리뷰가 실제 결함을 몇 개나 찾아냈는지",
+  "gold": [
+   "github-YunhuPark/devorch#readme",
+   "github-YunhuPark/devorch::README.md",
+   "github-YunhuPark/devorch::docs/CASE_STUDY.md",
+   "github-YunhuPark/devorch::docs/EVAL_DESIGN.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "좁은 화면에서 왼쪽 메뉴 글자가 겹쳐 보이던 문제",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#58"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "지도 서버 응답이 늦어서 자동 테스트가 가끔 실패하던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#127"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "자기소개에서 졸업 관련 문구를 뺀 작업",
+  "gold": [
+   "github-YunhuPark/portfolio#30"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "문장",
+  "q": "유튜브 키가 오류 메시지에 드러나지 않게 막은 작업",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#12",
+   "github-YunhuPark/yt-growth-coach::docs/SECURITY_GOOGLE_TRANSPORT.md"
+  ]
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "김치찌개 레시피",
+  "gold": []
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "asdfqwer123",
+  "gold": []
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "회사 연차 신청 방법",
+  "gold": []
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "축구 경기 결과",
+  "gold": []
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "부산 아파트 전세 시세",
+  "gold": []
+ },
+ {
+  "set": "첫",
+  "type": "없음",
+  "q": "plugh xyzzy",
+  "gold": []
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "medical content",
+  "gold": [
+   "github-YunhuPark/Medical-Content-Optimizer#readme",
+   "github-YunhuPark/Medical-Content-Optimizer::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "smart travel",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#readme",
+   "github-YunhuPark/smart-travel-calc::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "youth policy",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#readme",
+   "github-YunhuPark/youth-policy-recommender::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "algo pipeline",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#readme",
+   "github-YunhuPark/algo-pipeline::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "growth coach",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#readme",
+   "github-YunhuPark/yt-growth-coach::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "이름",
+  "q": "golden time",
+  "gold": [
+   "github-YunhuPark/golden-time#readme",
+   "github-YunhuPark/golden-time::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "HPID",
+  "gold": [
+   "github-YunhuPark/golden-time#47"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "beforeunload",
+  "gold": [
+   "github-YunhuPark/golden-time#66"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "NIfTI",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#33"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "loopback",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#1",
+   "github-YunhuPark/yt-growth-coach#11"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "squash",
+  "gold": [
+   "github-YunhuPark/tactile-ui#4",
+   "github-YunhuPark/tactile-ui#8"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "lineage",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#2",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/queue-lineage-v2-migration.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "social preview",
+  "gold": [
+   "github-YunhuPark/golden-time#58"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "제목",
+  "q": "DEP0169",
+  "gold": [
+   "github-YunhuPark/golden-time#85"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "SSRF",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#40"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "CP949",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#4",
+   "github-YunhuPark/devorch::HANDOFF.md",
+   "github-YunhuPark/devorch::docs/DOGFOOD_LOG.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "MoviePy",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#10",
+   "github-YunhuPark/algo-pipeline#7",
+   "github-YunhuPark/algo-pipeline#9",
+   "github-YunhuPark/shorts-studio::docs/open-source-decisions.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "MakeHuman",
+  "gold": [
+   "github-YunhuPark/portfolio#31",
+   "github-YunhuPark/portfolio#readme",
+   "github-YunhuPark/portfolio::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "umask",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#15",
+   "github-YunhuPark/yt-growth-coach::docs/SECURITY_PRIVATE_JSON.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "papaparse",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#4"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "본문",
+  "q": "Streamlit",
+  "gold": [
+   "github-YunhuPark/amore-marketing-agent#3",
+   "github-YunhuPark/amore-marketing-agent#readme",
+   "github-YunhuPark/amore-marketing-agent::README.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "병원에 실제로 갔는지 자동으로 기록하는 방법",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/VISIT_TRACKING_GUIDE.md",
+   "github-YunhuPark/golden-time#93"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "응급 상황에서 의료진에게 내 의료 정보를 보여 주는 기능",
+  "gold": [
+   "github-YunhuPark/golden-time::docs/EMERGENCY_QR_SETUP.md",
+   "github-YunhuPark/golden-time#101"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "병상 정보가 오래됐다는 경고가 뜨지 않던 이유",
+  "gold": [
+   "github-YunhuPark/golden-time#124"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "추천 목록 일부 병원에 이동시간이 비어 있던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#128"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "길이 막힐 때 어림한 도착 시간이 실제보다 짧던 문제",
+  "gold": [
+   "github-YunhuPark/golden-time#129",
+   "github-YunhuPark/golden-time#128"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "빈자리가 충분하면 더 가까운 병원을 먼저 추천하게 바꾼 이유",
+  "gold": [
+   "github-YunhuPark/golden-time#130"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "브라우저 저장소가 막혀 있어도 앱이 켜지게 한 작업",
+  "gold": [
+   "github-YunhuPark/golden-time#61",
+   "github-YunhuPark/golden-time#62"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "지도 프로그램이 준비됐는지 계속 확인하며 기다리던 방식을 바꾼 작업",
+  "gold": [
+   "github-YunhuPark/golden-time#100"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "병원 카드에 어떤 진료를 잘하는지 보여 주는 기능",
+  "gold": [
+   "github-YunhuPark/golden-time#94"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "환자 상태 데모가 끝없이 반복되던 걸 한 번만 재생하게 바꾼 작업",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#29",
+   "github-YunhuPark/Medi-Matrix#31"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "창을 좁히면 화면이 옆으로 밀리던 문제",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#59",
+   "github-YunhuPark/portfolio#32"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "환자 정보가 기록에 남지 않게 막은 작업",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#39"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "너무 큰 파일을 올렸을 때 서버가 멈추지 않게 막는 방법",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix#42",
+   "github-YunhuPark/Medi-Matrix#43",
+   "github-YunhuPark/Medi-Matrix#33",
+   "github-YunhuPark/Medi-Matrix#44",
+   "github-YunhuPark/Medi-Matrix#45",
+   "github-YunhuPark/Medi-Matrix#1",
+   "github-YunhuPark/Medi-Matrix::backend/docs/request-body-budget.md",
+   "github-YunhuPark/Medi-Matrix::backend/docs/npy-header-budget.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "한국어 주제가 관련 없는 영어 기사와 짝지어지던 문제",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#8",
+   "github-YunhuPark/algo-pipeline#10"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "컴퓨터에 로그인하면 자동으로 켜지는 스크립트가 바로 꺼지던 문제",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#14"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "같은 와이파이를 쓰는 다른 사람이 관리 화면에 들어올 수 있던 문제",
+  "gold": [
+   "github-YunhuPark/algo-pipeline#21",
+   "github-YunhuPark/yt-growth-coach#5",
+   "github-YunhuPark/algo-pipeline::docs/runbooks/dashboard-access.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "한글이 깨진 페이지를 원래대로 되돌린 작업",
+  "gold": [
+   "github-YunhuPark/portfolio#5",
+   "github-YunhuPark/portfolio#7"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "처음 쓰는 사람이 설명서만 보고 혼자 시작할 수 있는지 확인하는 계획",
+  "gold": [
+   "github-YunhuPark/devorch::docs/TRYOUT_SESSION.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "에이전트가 서명 키를 읽지 못하게 막을 수 있는지 실험한 기록",
+  "gold": [
+   "github-YunhuPark/devorch::docs/HOST_HARDENING.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "버튼을 누르면 말랑하게 옆으로 퍼지는 효과",
+  "gold": [
+   "github-YunhuPark/tactile-ui#4",
+   "github-YunhuPark/tactile-ui#8"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "겹쳐 있는 카드를 부채처럼 펼쳐서 고르는 움직임",
+  "gold": [
+   "github-YunhuPark/tactile-ui#5",
+   "github-YunhuPark/tactile-ui#6"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "영상을 만들 때 어떤 렌더 도구를 쓸지 비교한 기록",
+  "gold": [
+   "github-YunhuPark/shorts-studio::docs/open-source-decisions.md",
+   "github-YunhuPark/yt-growth-coach::docs/open-source-decisions.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "서비스에 쓴 글꼴과 라이브러리가 어떤 라이선스인지",
+  "gold": [
+   "github-YunhuPark/shorts-studio::NOTICE.md",
+   "github-YunhuPark/yt-growth-coach::THIRD_PARTY.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "컴퓨터의 다른 사용자가 토큰 파일을 읽지 못하게 잠근 작업",
+  "gold": [
+   "github-YunhuPark/yt-growth-coach#15",
+   "github-YunhuPark/yt-growth-coach::docs/SECURITY_PRIVATE_JSON.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "아무나 정책 데이터를 새로 고칠 수 없게 관리자 확인을 넣은 작업",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#1",
+   "github-YunhuPark/youth-policy-recommender::docs/SECURITY_FIX_GUIDE.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "진짜 비밀번호가 아닌데 유출 경고가 뜨던 예시 파일을 고친 작업",
+  "gold": [
+   "github-YunhuPark/youth-policy-recommender#2"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "환자 생체 신호 파일을 어떤 형식으로 준비해야 하나",
+  "gold": [
+   "github-YunhuPark/Medi-Matrix::backend/data/CSV_SCHEMA_GUIDE.md"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "앱 아이콘을 만드는 도구에 남아 있던 보안 문제",
+  "gold": [
+   "github-YunhuPark/smart-travel-calc#21"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "설정이 두 번 적혀 있어서 크롤러가 실행되지 않던 원인",
+  "gold": [
+   "github-YunhuPark/golden-time#86"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "문장",
+  "q": "미리보기 배포가 너무 자주 만들어지지 않게 줄인 작업",
+  "gold": [
+   "github-YunhuPark/golden-time#46"
+  ]
+ },
+ {
+  "set": "새",
+  "type": "없음",
+  "q": "떡볶이 맛집",
+  "gold": []
+ },
+ {
+  "set": "새",
+  "type": "없음",
+  "q": "qwpoeiruty",
+  "gold": []
+ },
+ {
+  "set": "새",
+  "type": "없음",
+  "q": "헬스장 환불 규정",
+  "gold": []
+ },
+ {
+  "set": "새",
+  "type": "없음",
+  "q": "강아지 예방접종 시기",
+  "gold": []
+ }
+]

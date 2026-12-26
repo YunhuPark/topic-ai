@@ -53,3 +53,6 @@ credentials*.json
 
 # Local process locks and encrypted OAuth refresh recovery records
 .topic-runtime-locks/
+
+# 검색 평가 실행 결과
+backend/eval-vectors/

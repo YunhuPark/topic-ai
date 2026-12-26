@@ -1,0 +1,43 @@
+name: Search ranking evaluation
+# 검색 순위 평가. 키가 필요 없는 공개 임베딩 모델로, 평가 파일이 바뀌거나 직접 눌렀을 때만 돈다.
+# 처음 한 번은 40분쯤 걸려서 모든 PR에서 돌리지는 않는다 — 검색 코드를 고쳤으면 직접 실행한다.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - backend/eval/**
+      - .github/workflows/search-eval.yml
+permissions:
+  contents: read
+concurrency:
+  group: search-eval-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - run: python -m pip install torch==2.14.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install sentence-transformers==6.0.1 numpy==2.5.3 langchain-core==1.6.3 fastapi==0.141.1 SQLAlchemy==2.0.54 openai==3.14.1 cryptography==50.0.1 python-dotenv PyJWT bcrypt requests
+      # 문서 임베딩은 문서·분할 방식·모델이 같으면 다시 계산하지 않는다 (처음 한 번만 오래 걸린다)
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: backend/eval-vectors
+          key: search-eval-bge-m3-${{ hashFiles('backend/eval/corpus.jsonl.gz', 'backend/rag_pipeline.py') }}
+      - run: python eval/run_eval.py --embedding BAAI/bge-m3 --vectors eval-vectors --out result.json | tee result.md
+        working-directory: backend
+      - run: |
+          grep -v '^검색 응답 시간' backend/result.md >> "$GITHUB_STEP_SUMMARY"
+          python - <<'PY'
+          import json
+          r = json.load(open('backend/result.json'))
+          rows = [[q[m]['rank'] for m in ('벡터만', '단어 보정', '지금')] for q in r.pop('rows')]
+          for title, value in [(name, r['sets'][name]) for name in r['sets']] + [('순위', rows)]:
+              print(f"::notice title={title}::{json.dumps(value, ensure_ascii=False, separators=(',', ':'))}")
+          PY

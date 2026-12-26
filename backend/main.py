@@ -187,6 +187,10 @@ def _extract_source_name(source: str, tags_str: str) -> str:
     return parts[1] if len(parts) > 1 else ""
 
 
+# 이 개수부터는 "단어 검색"이 아니라 "문장으로 묻는 질문"으로 본다. (_keyword_boost 참고)
+SENTENCE_QUERY_MIN_TOKENS = 4
+
+
 def _keyword_boost(query: str, title: str, content: str, source_name: str = "") -> float:
     """벡터 유사도만으로는 "paper"처럼 짧고 뜻이 여러 개인 질의어가 제목에 그 단어가
     그대로 들어간 문서보다 의미상 막연히 가까운 다른 문서를 앞세우는 경우가 있어서
@@ -204,18 +208,24 @@ def _keyword_boost(query: str, title: str, content: str, source_name: str = "") 
     낮은 점수를 받았다(0.333 vs 0.5) — 실제로 이것 때문에 관련도 임계값을 근소하게 못 넘겨
     검색 결과에서 빠지는 사례를 발견함. 출처 이름 일치는 여전히 가장 강한 신호이되(3.0점),
     그 경우 1.0을 넘을 수 있어 최종적으로 1.0에서 자른다 — 어차피 "완벽한 일치"라는 의미는
-    그대로 유지된다."""
+    그대로 유지된다.
+
+    문장으로 묻는 질문(단어 4개 이상)은 본문에 있는 단어를 점수로 치지 않는다 — "작업", "방법",
+    "않게" 같은 흔한 말은 README처럼 아주 긴 문서에 거의 다 들어 있어서, 뜻이 맞는 문서보다 긴
+    문서가 앞서는 문제를 평가로 확인했다(backend/eval/README.md). 다만 오류 문구처럼 문장을
+    통째로 붙여 넣은 검색은 본문에 그 문장이 그대로 있으면 계속 점수를 준다."""
     tokens = [t for t in re.findall(r"[\w가-힣]+", query.lower()) if len(t) >= 2]
     if not tokens:
         return 0.0
     title_l, content_l, source_l = title.lower(), content.lower(), source_name.lower()
+    body_counts = len(tokens) < SENTENCE_QUERY_MIN_TOKENS or query.strip().lower() in content_l
     score = 0.0
     for t in tokens:
         if source_l and t in source_l:
             score += 3.0
         elif t in title_l:
             score += 2.0  # 제목 일치가 본문 일치보다 훨씬 강한 신호
-        elif t in content_l:
+        elif body_counts and t in content_l:
             score += 1.0
     return min(1.0, score / (len(tokens) * 2.0))
 
