@@ -34,13 +34,16 @@ jobs:
       - run: |
           grep -v '^검색 응답 시간' backend/result.md >> "$GITHUB_STEP_SUMMARY"
           python - <<'PY'
-          import json
+          import base64, json, struct
           r = json.load(open('backend/result.json'))
           rows = [[q['전']['rank'], q['후']['rank'], len(q['후']['found'])] for q in r.pop('rows')]
           pools = json.load(open('backend/pools.json'))
-          notes = [('summary', r), ('rows', rows)] + [
-              (f'pools{i}', [[x for c, rel in pool for x in (c, round(rel * 100000))] for pool in pools[i:i + 30]])
-              for i in range(0, len(pools), 30)]
+          # 알림 하나는 4096자까지라, 후보(조각 번호, 관련도)를 4바이트씩 묶어 나눠 싣는다
+          packed = base64.b64encode(b''.join(
+              struct.pack('<HH', c, round(max(0, min(1, rel)) * 65535)) for pool in pools for c, rel in pool)).decode()
+          notes = [('summary', json.dumps(r, ensure_ascii=False, separators=(',', ':'))),
+                   ('rows', json.dumps(rows, separators=(',', ':')))]
+          notes += [(f'pools-{i // 4000:02}', packed[i:i + 4000]) for i in range(0, len(packed), 4000)]
           for title, value in notes:
-              print(f"::notice title={title}::{json.dumps(value, ensure_ascii=False, separators=(',', ':'))}")
+              print(f"::notice title={title}::{value}")
           PY
