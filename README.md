@@ -127,7 +127,7 @@ python rag_pipeline.py --source gitlab
 4. 검색되길 원하는 채널에서 `/invite @앱이름`으로 봇 초대
 5. 최근 90일 이내 메시지만 대상 (`connectors/slack_connector.py`의 `SLACK_LOOKBACK_DAYS`로 조정 가능)
 
-### Google Drive (Docs/Sheets/Slides/PDF/DOCX/XLSX/PPTX/HWPX 지원)
+### Google Drive (Docs/Sheets/Slides/PDF/DOCX/XLSX/PPTX/HWPX/HWP 지원)
 1. [console.cloud.google.com](https://console.cloud.google.com)에서 프로젝트 생성 → "Google Drive API"와
    "Google Sheets API" 둘 다 활성화 (Sheets 문서를 읽으려면 Sheets API도 켜야 함)
 2. IAM 및 관리자 → 서비스 계정 → 서비스 계정 만들기 (역할 부여 단계는 건너뛰기)
@@ -135,8 +135,9 @@ python rag_pipeline.py --source gitlab
 4. 다운받은 파일을 `backend/gdrive_service_account.json`으로 저장
 5. 서비스 계정 이메일(`...@...iam.gserviceaccount.com`)을 검색되길 원하는 파일에 뷰어로 공유
 
-> 레거시 바이너리 `.hwp`(2014년 이전 한글 포맷)와 구버전 MS Office(`.doc`/`.xls`/`.ppt`), 스캔
-> 이미지로만 된 PDF는 지원하지 않습니다 — 최신 포맷(HWPX 등)으로 다시 저장하거나 PDF로 내보내면 됩니다.
+> 구형 한글 `.hwp` 본문은 선택 기능입니다. Node 22.13 이상을 설치하고 `cd backend/hwp && npm ci --omit=optional --ignore-scripts`를
+> 실행하면 켜지고([kordoc](https://github.com/chrisryugj/kordoc), MIT), 하지 않으면 파일명으로만 검색됩니다.
+> 암호가 걸린 `.hwp`, 구버전 MS Office(`.doc`/`.xls`/`.ppt`), 스캔 이미지로만 된 PDF는 지원하지 않습니다 — 최신 포맷(HWPX 등)으로 다시 저장하거나 PDF로 내보내면 됩니다.
 
 ### GitHub (Issues/PR만 지원)
 1. [github.com/settings/tokens](https://github.com/settings/tokens)에서 Personal Access Token 발급
@@ -397,7 +398,7 @@ Dropbox/Box, Zoom 녹취록 등은 기존 기능(Drive, Slack)과 역할이 겹�
 
 - 기존 Chroma 색인은 서버와 적재 작업을 멈춘 뒤 먼저 export해야 합니다. 새 저장소는 export하지 않은 기존 색인을 조용히 덮어쓰지 않습니다.
 - Windows 콘솔(cp949)은 이모지를 못 그려서, 로그에 이모지를 쓰면 print 자체가 예외를 던질 수 있습니다 (`main.py`/`rag_pipeline.py` 상단에서 UTF-8로 재설정해 처리 중).
-- Google Drive 커넥터는 Docs/Sheets/Slides/PDF/DOCX/XLSX/PPTX/HWPX를 지원합니다. 스캔 이미지로만 된 PDF, 레거시 `.hwp`, 구버전 MS Office(`.doc`/`.xls`/`.ppt`)는 범위 밖입니다.
+- Google Drive 커넥터는 Docs/Sheets/Slides/PDF/DOCX/XLSX/PPTX/HWPX를 지원하고, `backend/hwp`를 설치하면 구형 `.hwp`도 읽습니다. 스캔 이미지로만 된 PDF, 암호가 걸린 `.hwp`, 구버전 MS Office(`.doc`/`.xls`/`.ppt`)는 범위 밖입니다.
 
 ## 프론트엔드 상세
 

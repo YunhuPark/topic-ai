@@ -168,8 +168,9 @@ Notion의 "통합에 페이지 공유하기"와 동일한 사용자 경험을 �
   - Google 네이티브: Docs, Sheets(시트가 여러 개여도 전부), Slides
   - 업로드된 원본 파일: PDF, MS Word(.docx)/Excel(.xlsx)/PowerPoint(.pptx), 한글 HWPX(.hwpx)
   - **미지원(알려진 한계)**: 스캔 이미지로만 된 PDF(텍스트 레이어 없음, OCR은 범위 밖),
-    레거시 바이너리 `.hwp`(2014년 이전 한글 포맷)와 구버전 MS Office(`.doc`/`.xls`/`.ppt`) —
-    신뢰할 만한 순수 파이썬 파서가 없어 제외. 최신 포맷으로 다시 저장하거나 PDF로 내보내면
+    암호가 걸린 `.hwp`와 구버전 MS Office(`.doc`/`.xls`/`.ppt`) —
+    신뢰할 만한 순수 파이썬 파서가 없어 제외. (구형 `.hwp`는 2026-12-27부터 선택 설치한 Node 변환기
+    `backend/hwp`로 지원) 최신 포맷으로 다시 저장하거나 PDF로 내보내면
     검색 대상이 됨
   - Google 네이티브 3종 + PDF는 Drive API의 mimeType으로 구분하고, 업로드된 원본 파일은
     mimeType이 앱마다 불확실해서(특히 HWP) 파일명 확장자로 구분한다 (`gdrive_connector.py`
