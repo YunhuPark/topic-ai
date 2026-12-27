@@ -34,3 +34,5 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m compileall -q backend
+      # 서버가 설치할 목록이 서로 충돌하지 않는지 확인 (내려받기만 계산하고 설치는 하지 않음)
+      - run: python -m pip install --dry-run -q -r backend/requirements.txt
