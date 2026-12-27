@@ -93,6 +93,19 @@ git -C ~/topic-ai fetch -q origin main && git -C ~/topic-ai show origin/main:dep
 
 `main`에 합치면 곧 실제 서버에 반영되므로, 합치기 전에 확인한다.
 
+## 구형 한글(.hwp) 본문 검색 (선택)
+
+설치하지 않으면 `.hwp`는 파일명으로만 검색됩니다. 켜려면 서버에서 한 번만 실행하세요(디스크 약 200MB).
+
+```bash
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
+bash ~/topic-ai/deploy/oracle/install-hwp.sh
+sudo systemctl restart topic-thread
+```
+
+다음 Drive 동기화 때 기존 `.hwp`도 한 번 다시 읽습니다. 그 뒤 자동 업데이트가 변환기 버전도 맞춥니다.
+문서 하나를 읽을 때 메모리를 150MB쯤 더 쓰고, 문서는 한 번에 하나씩만 처리합니다.
+
 ## 문제 해결
 - **443 접속 안 됨**: Oracle 보안 목록(1-6)과 서버 안 iptables(setup.sh 2단계) 둘 다 열렸는지 확인
 - **인증서 발급 실패**: DuckDNS가 VM IP를 가리키는지, 80포트가 열렸는지 확인 (`sudo journalctl -u caddy`)

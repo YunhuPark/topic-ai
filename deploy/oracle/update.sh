@@ -45,7 +45,12 @@ main() {
   exit 1
 }
 
-install_packages() { "$1/backend/venv/bin/pip" install -q -r "$1/backend/requirements.txt"; }
+install_packages() {
+  "$1/backend/venv/bin/pip" install -q -r "$1/backend/requirements.txt" || return 1
+  # .hwp 본문 추출은 선택 설치다. 한 번 설치한 서버(node_modules 있음)에서만 새 버전에 맞춘다.
+  # 실패해도 .hwp가 파일명으로만 검색될 뿐이라 서버 업데이트를 막지 않는다.
+  if [ -d "$1/backend/hwp/node_modules" ]; then bash "$1/deploy/oracle/install-hwp.sh" "$1" || echo "주의: .hwp 본문 추출을 설치하지 못했습니다."; fi
+}
 
 # 다시 켠 뒤, 최대 2분 동안 응답을 기다린다
 restart() {

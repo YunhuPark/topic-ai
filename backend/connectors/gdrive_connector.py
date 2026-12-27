@@ -8,11 +8,12 @@ Topic Thread AI의 공통 문서 포맷(dict)으로 변환한다. 쓰기 작업�
 본문 추출 지원 (PRD.md FR-5/Phase 7 참고):
 - Google 네이티브: Docs, Sheets, Slides
 - 업로드된 원본 파일: PDF, MS Word(.docx), MS Excel(.xlsx), MS PowerPoint(.pptx), 한글 HWPX(.hwpx)
+- 구형 한글(.hwp): backend/hwp를 설치한 서버에서만 (deploy/oracle/SETUP.md). 없으면 파일명만 색인
 
 본문 추출 미지원(파일명만 색인됨, 알려진 한계):
 - 이미지/동영상/오디오, zip 등 일반 바이너리 파일
 - 스캔 이미지로만 이뤄진 PDF: 텍스트 레이어가 없어 본문을 못 뽑음 (OCR은 범위 밖)
-- 레거시 바이너리 .hwp(2014년 이전 한글 파일 포맷)와 구버전 MS Office(.doc/.xls/.ppt):
+- 구버전 MS Office(.doc/.xls/.ppt)와 암호가 걸린 .hwp:
   신뢰할 만한 순수 파이썬 파서가 없음 — 회사에서 최신 한글/오피스로 다시 저장하거나
   PDF로 내보내면 본문까지 검색 대상이 됨
 
@@ -40,7 +41,7 @@ from types import SimpleNamespace
 from googleapiclient.errors import HttpError
 from connectors.document_archive import DocumentArchiveError
 from connectors.document_download import DocumentDownloadError, DocumentTransportError, download_drive_file, download_native_sheet, download_drive_listing
-from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document
+from connectors.document_parser import DocumentParserBusyError, DocumentResourceError, extract_document, hwp_supported
 
 load_dotenv()
 
@@ -135,8 +136,8 @@ def _list_shared_files(drive_service) -> list[dict]:
     """서비스 계정(또는 이 사람 본인)에 공유된 파일을 폴더·코드빌드산출물만 빼고 전부
     가져온다 — 계정을 연동하면 그 안의 파일이 전부 검색 대상이 돼야 한다는 요구 때문에,
     예전처럼 지원 형식으로 목록 조회 자체를 제한하지는 않는다. 본문을 추출할 수 있는 형식
-    (Docs/Sheets/Slides/PDF/docx/xlsx/pptx/hwpx)은 실제 내용을, 그 외(이미지/동영상/zip/
-    레거시 .hwp 등)는 파일명만 색인한다 — 어느 쪽이든 _convert_files에서 결정된다."""
+    (Docs/Sheets/Slides/PDF/docx/xlsx/pptx/hwpx/hwp)은 실제 내용을, 그 외(이미지/동영상/zip
+    등)는 파일명만 색인한다 — 어느 쪽이든 _convert_files에서 결정된다."""
     files = download_drive_listing(drive_service)
     return [
         f for f in files
@@ -204,15 +205,25 @@ def _extract_content(drive_service, sheets_service, f: dict) -> Optional[str]:
             return _extract_pptx_text(drive_service, f["id"])
         if name.endswith(".hwpx"):
             return _extract_hwpx_text(drive_service, f["id"])
+        if name.endswith(".hwp") and hwp_supported():
+            return extract_document('hwp', _download_binary(drive_service, f["id"]))
     except DocumentParserBusyError:
         raise  # Transient contention must retry next sync, not cache filename-only.
     except (DocumentArchiveError, DocumentResourceError, DocumentDownloadError):
         return None  # Keep filename indexing without parsing the rejected archive.
-    if name.endswith(".hwp"):
-        # 레거시 바이너리 .hwp는 신뢰할 만한 순수 파이썬 파서가 없어 건너뛴다
-        # (모듈 docstring의 "미지원" 항목 참고).
-        return None
     return None
+
+
+_HWP_BODY_MARK = "|hwp-body"
+
+
+def _source_version(f: dict) -> str:
+    """다음 동기화 때 다시 받을지 정하는 값. .hwp는 본문을 읽을 수 있게 된 뒤 한 번은 다시 받아야 한다 —
+    수정 시각만 보면, 예전에 파일명으로만 색인된 문서가 고쳐지기 전까지 그대로 남는다."""
+    modified_at = f.get("modifiedTime") or ""
+    if modified_at and (f.get("name") or "").lower().endswith(".hwp") and hwp_supported():
+        return modified_at + _HWP_BODY_MARK
+    return modified_at
 
 
 def _resolve_kind(f: dict) -> str:
@@ -255,7 +266,9 @@ def _convert_files(
         doc_id = f"gdrive-{f['id']}"
         seen_ids.add(doc_id)
         modified_at = f.get("modifiedTime") or ""
-        if modified_at and known.get(doc_id) == modified_at:
+        source_version = _source_version(f)
+        # 본문까지 읽어 둔 .hwp는 Node가 잠깐 없어져도 파일명만 남은 문서로 덮어쓰지 않는다.
+        if modified_at and known.get(doc_id) in (source_version, modified_at + _HWP_BODY_MARK):
             continue  # 원본이 그대로 → 본문 재수집/재임베딩 불필요
 
         try:
@@ -270,7 +283,7 @@ def _convert_files(
             print(f"'{f.get('name')}' 내보내기 실패, 건너뜁니다: {e}")
             continue
         if content is None:
-            # 본문을 추출할 수 없는 형식(이미지/동영상/zip/레거시 .hwp 등)이라도 색인 자체는
+            # 본문을 추출할 수 없는 형식(이미지/동영상/zip 등)이라도 색인 자체는
             # 한다 — 검색은 파일명으로만 되고, AI 요약은 내용이 없다는 걸 그대로 알려준다.
             content = "(미리보기를 지원하지 않는 파일 형식이라 본문 내용은 없습니다 — 파일명으로만 검색됩니다.)"
 
@@ -290,7 +303,7 @@ def _convert_files(
             "freshness": "fresh",
             "relevance": 1.0,
             "sourceUrl": f.get("webViewLink", ""),
-            "sourceUpdatedAt": modified_at,
+            "sourceUpdatedAt": source_version,
         })
     return documents, seen_ids
 

@@ -1,0 +1,9 @@
+{
+  "name": "topic-thread-hwp",
+  "private": true,
+  "description": "구형 한글(.hwp) 본문 추출. 선택 설치 — 없으면 .hwp는 파일명으로만 검색된다.",
+  "type": "module",
+  "scripts": { "test": "node --test plain-text.test.mjs" },
+  "engines": { "node": ">=22.13" },
+  "dependencies": { "kordoc": "4.26.21" }
+}
