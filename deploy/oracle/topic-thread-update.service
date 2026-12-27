@@ -1,0 +1,12 @@
+[Unit]
+Description=Update Topic Thread AI when main has new, checked code
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+ExecStart=/bin/bash __APP_DIR__/deploy/oracle/update.sh --auto
+Nice=15
+CPUWeight=10
+TimeoutStartSec=30min

@@ -80,10 +80,18 @@ Render → `topic-thread-frontend` → Environment → `VITE_API_BASE` 를 `http
 - 이전 Render 백엔드는 필요 없으면 일시정지/삭제
 
 ## 코드 업데이트 반영
-GitHub에 푸시한 뒤 서버에서:
+서버에서 한 번만 실행하면, 지금 바로 업데이트하고 자동 업데이트도 켜진다:
 ```bash
-bash ~/topic-ai/deploy/oracle/update.sh
+git -C ~/topic-ai fetch -q origin main && git -C ~/topic-ai show origin/main:deploy/oracle/update.sh | bash
 ```
+그 뒤로는 30분마다 확인해서, `main`에 새 코드가 있고 GitHub 검사가 모두 통과했을 때만 반영한다.
+새 버전이 켜지지 않으면 직전 버전으로 되돌리고, 다음 커밋이 올라올 때까지 다시 시도하지 않는다. 데이터와 `.env`는 건드리지 않는다.
+
+- 지금 바로 업데이트: `bash ~/topic-ai/deploy/oracle/update.sh`
+- 기록 보기: `journalctl -u topic-thread-update`
+- 자동 업데이트 끄기: `sudo systemctl disable --now topic-thread-update.timer`
+
+`main`에 합치면 곧 실제 서버에 반영되므로, 합치기 전에 확인한다.
 
 ## 문제 해결
 - **443 접속 안 됨**: Oracle 보안 목록(1-6)과 서버 안 iptables(setup.sh 2단계) 둘 다 열렸는지 확인
