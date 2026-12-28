@@ -73,7 +73,20 @@ def test_without_the_optional_install_nothing_changes(monkeypatch, drive):
     assert '파일명으로만' in doc['content'] and doc['sourceUpdatedAt'] == FILE['modifiedTime']
 
 
-def test_old_node_is_treated_as_not_installed(monkeypatch):
+def test_bundled_node_is_preferred(monkeypatch, tmp_path):
+    bundled = tmp_path / '.node' / 'nodejs_wheel' / 'bin' / 'node'
+    bundled.parent.mkdir(parents=True)
+    bundled.touch()
+    monkeypatch.setattr(parser, 'HWP_DIR', tmp_path)
+    monkeypatch.setattr(parser.shutil, 'which', lambda name: '/usr/bin/node')
+    monkeypatch.setattr(parser.subprocess, 'run', lambda *a, **k: type('R', (), {'stdout': 'v22.20.0\n'}))
+    parser._node.cache_clear()
+    assert parser._node() == str(bundled)
+    parser._node.cache_clear()
+
+
+def test_old_node_is_treated_as_not_installed(monkeypatch, tmp_path):
+    monkeypatch.setattr(parser, 'HWP_DIR', tmp_path)
     monkeypatch.setattr(parser.shutil, 'which', lambda name: '/usr/bin/node')
     for version, expected in {'v18.20.0': None, 'v22.12.0': None, 'v22.13.0': '/usr/bin/node', 'v24.1.0': '/usr/bin/node', 'odd': None}.items():
         parser._node.cache_clear()

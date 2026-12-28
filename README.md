@@ -135,8 +135,8 @@ python rag_pipeline.py --source gitlab
 4. 다운받은 파일을 `backend/gdrive_service_account.json`으로 저장
 5. 서비스 계정 이메일(`...@...iam.gserviceaccount.com`)을 검색되길 원하는 파일에 뷰어로 공유
 
-> 구형 한글 `.hwp` 본문은 선택 기능입니다. Node 22.13 이상을 설치하고 `cd backend/hwp && npm ci --omit=optional --ignore-scripts`를
-> 실행하면 켜지고([kordoc](https://github.com/chrisryugj/kordoc), MIT), 하지 않으면 파일명으로만 검색됩니다.
+> 구형 한글 `.hwp` 본문은 Oracle 서버에서는 자동 업데이트가 알아서 켭니다([SETUP.md](deploy/oracle/SETUP.md)). 다른 환경에서는
+> Node 22.13 이상을 설치하고 `cd backend/hwp && npm ci --omit=optional --ignore-scripts`를 실행하면 켜지고([kordoc](https://github.com/chrisryugj/kordoc), MIT), 하지 않으면 파일명으로만 검색됩니다.
 > 암호가 걸린 `.hwp`, 구버전 MS Office(`.doc`/`.xls`/`.ppt`), 스캔 이미지로만 된 PDF는 지원하지 않습니다 — 최신 포맷(HWPX 등)으로 다시 저장하거나 PDF로 내보내면 됩니다.
 
 ### GitHub (Issues/PR만 지원)

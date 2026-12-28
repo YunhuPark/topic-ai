@@ -8,6 +8,9 @@ pnpm-debug.log*
 lerna-debug.log*
 
 node_modules
+backend/hwp/.node/
+backend/hwp/.new/
+backend/hwp/.installed
 dist
 dist-ssr
 *.local

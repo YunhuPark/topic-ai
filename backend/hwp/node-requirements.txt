@@ -1,0 +1,4 @@
+# 서버용 Node.js. 이 폴더의 .node 안에만 설치한다 (install-hwp.sh). x86_64와 aarch64 리눅스.
+nodejs-wheel-binaries==22.20.0 \
+    --hash=sha256:b5c500aa4dc046333ecb0a80f183e069e5c30ce637f1c1a37166b2c0b642dc21 \
+    --hash=sha256:7a2b0989194148f66e9295d8f11bc463bde02cbe276517f4d20a310fb84780ae

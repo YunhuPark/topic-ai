@@ -17,7 +17,7 @@ main() {
   new=$(git -C "$app" rev-parse origin/main)
 
   if [ "$auto" = "--auto" ]; then
-    [ "$old" != "$new" ] || exit 0
+    [ "$old" != "$new" ] || { ensure_hwp "$app"; exit 0; }
     if [ "$(cat "$skip" 2>/dev/null || true)" = "$new" ]; then exit 0; fi
     checks_passed "$repo" "$new" || { echo "GitHub 검사가 아직 통과하지 않아 기다립니다: ${new:0:7}"; exit 0; }
   fi
@@ -32,6 +32,7 @@ main() {
   if restart "$health"; then
     rm -f "$skip"
     [ "$auto" = "--auto" ] || enable_timer "$app"
+    ensure_hwp "$app"
     echo "완료: 새 버전이 켜졌습니다."
     return
   fi
@@ -45,11 +46,20 @@ main() {
   exit 1
 }
 
-install_packages() {
-  "$1/backend/venv/bin/pip" install -q -r "$1/backend/requirements.txt" || return 1
-  # .hwp 본문 추출은 선택 설치다. 한 번 설치한 서버(node_modules 있음)에서만 새 버전에 맞춘다.
-  # 실패해도 .hwp가 파일명으로만 검색될 뿐이라 서버 업데이트를 막지 않는다.
-  if [ -d "$1/backend/hwp/node_modules" ]; then bash "$1/deploy/oracle/install-hwp.sh" "$1" || echo "주의: .hwp 본문 추출을 설치하지 못했습니다."; fi
+install_packages() { "$1/backend/venv/bin/pip" install -q -r "$1/backend/requirements.txt"; }
+
+# 구형 .hwp 본문 추출을 설치하거나 새 버전에 맞춘다. 실패해도 .hwp가 파일명으로만 검색될 뿐이라
+# 서버는 그대로 두고, 같은 버전은 다시 시도하지 않는다. 끄기: touch ~/topic-ai/.git/hwp-off
+ensure_hwp() {
+  local hwp="$1/backend/hwp" failed="$1/.git/hwp-install-failed" want
+  [ ! -e "$1/.git/hwp-off" ] || return 0
+  want=$(cat "$hwp/package-lock.json" "$hwp/node-requirements.txt" | sha256sum)
+  [ "$(cat "$hwp/.installed" 2>/dev/null || true)" != "$want" ] || return 0
+  [ "$(cat "$failed" 2>/dev/null || true)" != "$want" ] || return 0
+  if bash "$1/deploy/oracle/install-hwp.sh" "$1"; then rm -f "$failed"; else
+    echo "$want" > "$failed"
+    echo "주의: .hwp 본문 추출을 설치하지 못했습니다. 서버는 그대로 돌고 있습니다."
+  fi
 }
 
 # 다시 켠 뒤, 최대 2분 동안 응답을 기다린다

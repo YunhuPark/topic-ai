@@ -29,7 +29,8 @@ class DocumentParserBusyError(DocumentResourceError):
 
 @lru_cache(maxsize=1)
 def _node():
-    path = shutil.which('node')
+    bundled = HWP_DIR / '.node' / 'nodejs_wheel' / 'bin' / 'node'  # 서버에서는 install-hwp.sh가 여기에 설치한다
+    path = str(bundled) if bundled.is_file() else shutil.which('node')
     if not path:
         return None
     try:
@@ -41,7 +42,7 @@ def _node():
 
 
 def hwp_supported():
-    """구형 .hwp 본문 추출은 선택 설치다(backend/hwp에서 npm ci). 없으면 파일명으로만 색인한다."""
+    """구형 .hwp 본문 추출은 선택 설치다(deploy/oracle/install-hwp.sh). 없으면 파일명으로만 색인한다."""
     return (HWP_DIR / 'node_modules' / 'kordoc').is_dir() and _node() is not None
 
 
