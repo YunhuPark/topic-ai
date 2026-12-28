@@ -93,17 +93,16 @@ git -C ~/topic-ai fetch -q origin main && git -C ~/topic-ai show origin/main:dep
 
 `main`에 합치면 곧 실제 서버에 반영되므로, 합치기 전에 확인한다.
 
-## 구형 한글(.hwp) 본문 검색 (선택)
+## 구형 한글(.hwp) 본문 검색
 
-설치하지 않으면 `.hwp`는 파일명으로만 검색됩니다. 켜려면 서버에서 한 번만 실행하세요(디스크 약 200MB).
+자동 업데이트가 켜져 있으면 다음 확인 때(30분 안) 알아서 설치합니다. 앱 폴더(`backend/hwp`) 안에만 설치하고(디스크 약 350MB),
+서버를 다시 켜지 않습니다. 설치에 실패하면 `.hwp`는 전처럼 파일명으로만 검색됩니다.
 
-```bash
-curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash - && sudo apt-get install -y nodejs
-bash ~/topic-ai/deploy/oracle/install-hwp.sh
-sudo systemctl restart topic-thread
-```
+- 됐는지 보기: `journalctl -u topic-thread-update | grep hwp`
+- 지금 바로 설치하거나 실패한 뒤 다시 하기: `bash ~/topic-ai/deploy/oracle/install-hwp.sh`
+- 끄기: `touch ~/topic-ai/.git/hwp-off && rm -rf ~/topic-ai/backend/hwp/node_modules && sudo systemctl restart topic-thread`
 
-다음 Drive 동기화 때 기존 `.hwp`도 한 번 다시 읽습니다. 그 뒤 자동 업데이트가 변환기 버전도 맞춥니다.
+다음 Drive 동기화 때 기존 `.hwp`도 한 번 다시 읽습니다.
 문서 하나를 읽을 때 메모리를 150MB쯤 더 쓰고, 문서는 한 번에 하나씩만 처리합니다.
 
 ## 문제 해결
