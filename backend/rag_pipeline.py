@@ -842,6 +842,12 @@ def generate_ai_summary(
         return None
 
     try:
+        # Empty snippets cannot ground a summary or provide its source labels.
+        retrieved_docs = [doc for doc in retrieved_docs if doc.page_content.strip()]
+        if not retrieved_docs:
+            return None
+        allowed_sources = {doc.metadata.get('source', 'unknown') for doc in retrieved_docs}
+
         # 2. Context 구성 (담당자 추론 시 기본값으로 쓸 수 있도록 문서 작성자도 함께 전달)
         context_str = "\n\n---\n\n".join(
             [
@@ -919,6 +925,14 @@ def generate_ai_summary(
 
         # 응답 스키마에 맞는지 확인 (안 맞으면 에러 발생 → 요약 실패로 처리)
         validated_summary = Summary(**result)
+        for item in [*validated_summary.decisionTrail, *validated_summary.actionItems]:
+            if item.source not in allowed_sources:
+                raise ValueError("Summary source is absent from the provided context")
+        # Saved tasks use the model-generated ID as an upsert key. Reject
+        # ambiguous IDs rather than letting one suggested task overwrite another.
+        action_ids = [item.id.strip() for item in validated_summary.actionItems]
+        if any(not item_id for item_id in action_ids) or len(set(action_ids)) != len(action_ids):
+            raise ValueError("Summary action IDs must be non-empty and unique")
         summary_dict = validated_summary.model_dump()
         for item in summary_dict.get("actionItems", []):
             item["status"] = _normalize_status(item.get("status", "pending"))
