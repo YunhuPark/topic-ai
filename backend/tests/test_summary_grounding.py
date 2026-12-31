@@ -59,6 +59,15 @@ def test_rejects_colliding_action_ids(generator, second_id):
     assert generate('synthetic query', [document()]) is None
 
 
+def test_action_ids_use_the_same_canonical_value_across_summaries(generator):
+    generate, response, _ = generator
+    response['actionItems'][0]['id'] = ' \ttask-1\n'
+    first = generate('synthetic query', [document()])
+    response['actionItems'][0]['id'] = 'task-1'
+    second = generate('synthetic query', [document()])
+    assert first['actionItems'][0]['id'] == second['actionItems'][0]['id'] == 'task-1'
+
+
 @pytest.mark.parametrize('docs', [[], [document(content='')], [document(content=' \n ')]])
 def test_no_model_call_without_context(generator, docs):
     generate, _, called = generator
@@ -109,6 +118,8 @@ def test_document_summary_api_uses_server_context_and_returns_502_on_bad_source(
     monkeypatch.setattr(rag, 'generate_ai_summary', generate, raising=False)
     if invalid_source:
         response['actionItems'][0]['source'] = 'github'
+    else:
+        response['actionItems'][0]['id'] = ' task-1 '
     # Client-provided fields cannot supply allowed provenance; only the ID is used.
     body = {'query': 'synthetic query', 'document': {
         'id': 'fixture', 'title': 'Untrusted client title', 'source': 'github',
@@ -119,3 +130,4 @@ def test_document_summary_api_uses_server_context_and_returns_502_on_bad_source(
     called.assert_called_once()
     if not invalid_source:
         assert result.json()['actionItems'][0]['source'] == 'slack'
+        assert result.json()['actionItems'][0]['id'] == 'task-1'

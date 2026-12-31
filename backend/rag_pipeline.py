@@ -934,7 +934,8 @@ def generate_ai_summary(
         if any(not item_id for item_id in action_ids) or len(set(action_ids)) != len(action_ids):
             raise ValueError("Summary action IDs must be non-empty and unique")
         summary_dict = validated_summary.model_dump()
-        for item in summary_dict.get("actionItems", []):
+        for item, item_id in zip(summary_dict["actionItems"], action_ids):
+            item["id"] = item_id
             item["status"] = _normalize_status(item.get("status", "pending"))
         return summary_dict
 
