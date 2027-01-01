@@ -62,7 +62,8 @@ def test_private_error_details_are_not_formatted_or_logged(app_modules,monkeypat
         monkeypatch.setitem(sys.modules,'sync_supervisor',types.SimpleNamespace(sync_user=fail))
         assert auth._sync_after_link('github','synthetic-token',1) is None
     elif operation=='summary':
-        assert summary_function(fail)('fixture',[]) is None
+        doc=types.SimpleNamespace(page_content='Synthetic context',metadata={'source':'slack','author':'Fixture'})
+        assert summary_function(fail)('fixture',[doc]) is None
     else:
         p,rows,state,doc=pipeline()
         rows['doc']={'id':'doc','source':'github','contentHash':doc['title']+doc['content'],'chunkCount':1,'syncComplete':1,'syncedBy':',1,'}
